@@ -48,7 +48,7 @@
 
   <link rel="stylesheet" href="static/vendor/fonts/fonts.css">
 
-  <link rel="stylesheet" href="static/main.css?v=12">
+  <link rel="stylesheet" href="static/main.css?v=13">
 </head>
 <body>
   
@@ -129,6 +129,7 @@
               <div class="chip-grid">
                 <button type="button" onclick="insertSnippet('^()', 1);" title="Power: type the base, then this button, then the exponent">xʸ</button>
                 <button type="button" onclick="insertSnippet('sqrt()', 1);">√x</button>
+                <button type="button" onclick="insertSnippet('root(, )', 3);" title="y-th root: root(x, y), e.g. root(8, 3) = 2">ʸ√x</button>
                 <button type="button" onclick="insertSnippet('abs()', 1);">|x|</button>
                 <button type="button" onclick="insertSnippet('exp()', 1);">exp(x)</button>
                 <button type="button" onclick="insertSnippet('ln()', 1);">ln(x)</button>
@@ -245,6 +246,13 @@
                   <span class="setting-suffix">px</span>
                 </span>
               </label>
+              <label class="setting-row" for="linespacing-input" title="Line spacing of the editor (input side only), in percent of the original spacing (80-250 %)">
+                <span>Line spacing</span>
+                <span class="setting-control">
+                  <input type="text" inputmode="numeric" id="linespacing-input" name="line_spacing" form="calc-form" value="100" data-default="100" data-min="80" data-max="250" data-base="1.8">
+                  <span class="setting-suffix">%</span>
+                </span>
+              </label>
               <label class="setting-row" for="unitfontsize-input">
                 <span>Unit font size</span>
                 <span class="setting-control">
@@ -302,10 +310,15 @@
         </div>
       </header>
 
-      <form id="calc-form" class="editor-wrap" style="font-size: 14px;">
+      <form id="calc-form" class="editor-wrap" style="font-size: 14px; --editor-line-height: 1.8;">
         <!-- The textarea shows ONE sheet (static/editor.js); the whole
              workbook (all sheets as one text) travels in the hidden field. -->
-        <textarea id="code-textarea" spellcheck="false" data-active=""></textarea>
+        <div class="editor-box">
+          <!-- Line numbers of the sheet shown (static/editor.js,
+               updateLineNumbers); counted like "Error in line n". -->
+          <div class="line-numbers" id="line-numbers" aria-hidden="true"></div>
+          <textarea id="code-textarea" spellcheck="false" data-active=""></textarea>
+        </div>
         <input type="hidden" name="code" id="workbook-field" value="">
         <input type="hidden" name="active_sheet" id="active-sheet-field" value="">
         <!-- Names of the loaded images (the images themselves stay in the
@@ -326,6 +339,7 @@
         <span class="col-title">Result</span>
 
         <div class="toolbar">
+          <a class="tool-btn" id="help-btn" data-icon="help" title="Help: user guide (opens in a new tab)" href="static/help/user_guide.html" target="_blank" rel="noopener"></a>
           <button type="button" class="tool-btn" data-icon="print" title="Print / save as PDF" onclick="window.print();"></button>
           <button type="button" class="tool-btn" id="export-btn" data-icon="export" title="LaTeX export (.tex, or .zip if it includes plots or images)"></button>
 
@@ -334,10 +348,10 @@
             <div class="dropdown-panel" data-panel>
               <p class="panel-title">EngiPad</p>
               <dl class="info-list">
-                <dt>Version</dt><dd>1.1.6.1</dd>
+                <dt>Version</dt><dd>1.1.7</dd>
                 <dt>Author</dt><dd>Prof. Dr. Peter Stein</dd>
                 <dt>Built with</dt><dd>Python (Pyodide), SymPy</dd>
-                <dt>Coding</dt><dd>Claude Sonnet 5</dd>
+                <dt>Coding</dt><dd>Claude (Anthropic)</dd>
               </dl>
             </div>
           </div>
@@ -373,6 +387,6 @@
   <script>window.ENGIPAD_IMAGES = {"defaultAlignment": "center", "defaultDisplayWidth": 500, "hardTotalBytes": 3145728, "maxImages": 10, "maxPixelHeight": 4000, "maxPixelWidth": 1200, "maxPixels": 3000000, "nameMaxLength": 40, "perImageDivisor": 5};</script>
   <script src="static/pictures.js?v=1"></script>
   <script src="static/web/web_shell.js?v=4"></script>
-  <script src="static/editor.js?v=8"></script>
+  <script src="static/editor.js?v=10"></script>
 </body>
 </html>
