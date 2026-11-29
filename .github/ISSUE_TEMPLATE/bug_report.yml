@@ -1,5 +1,72 @@
-blank_issues_enabled: false
-contact_links:
-  - name: Question or idea
-    url: https://github.com/prfpeste/EngiPad/discussions
-    about: Questions on how to use EngiPad, ideas and feature wishes belong in Discussions.
+name: Bug report
+description: Something is calculated wrong, crashes or does not work as described.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time to report a problem!
+        EngiPad is developed alongside teaching and research. I read every report,
+        but I cannot always answer right away. Reports in German or English are welcome.
+
+        Questions and ideas: please use [Discussions](https://github.com/prfpeste/EngiPad/discussions) instead.
+  - type: dropdown
+    id: variant
+    attributes:
+      label: Which EngiPad?
+      options:
+        - Web version (in the browser)
+        - Desktop version (Windows)
+        - Desktop version (Linux)
+        - Running from source
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown in the Info window (ⓘ button).
+      placeholder: "e.g. 1.1.7"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Browser / operating system
+      placeholder: "e.g. Firefox 145 on Windows 11, Chrome on Android"
+    validations:
+      required: false
+  - type: textarea
+    id: input
+    attributes:
+      label: Your input
+      description: The lines that cause the problem. Please keep it as short as possible; a few lines are ideal.
+      render: text
+      placeholder: |
+        F = 12.5'kN
+        A = 20'mm^2
+        σ = F/A | MPa
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      placeholder: "σ = 625 MPa"
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+      description: Wrong result, error message (copy the text), nothing happens, ... A screenshot helps too (drag it in here).
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: Optional. Does it happen every time? Did it work in an earlier version?
+    validations:
+      required: false
