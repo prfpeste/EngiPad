@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or idea
+    url: https://github.com/prfpeste/EngiPad/discussions
+    about: Questions on how to use EngiPad, ideas and feature wishes belong in Discussions.
