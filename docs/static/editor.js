@@ -1,6 +1,17 @@
 const codeTextarea = document.getElementById('code-textarea');
 const fileInput = document.getElementById('file-input');
 
+// Options a shell may set BEFORE this file is loaded
+// (window.ENGIPAD_EDITOR_OPTIONS = {...}); without them everything works
+// as it always did.
+//   fixedSheets: true   sheets cannot be added, renamed or deleted
+//   localBackup: false  no automatic backup in the browser and no restore
+//                       from it, no ?example= (the shell keeps the state)
+const EDITOR_OPTIONS = Object.assign(
+  { fixedSheets: false, localBackup: true },
+  window.ENGIPAD_EDITOR_OPTIONS || {}
+);
+
 // --- Icons: fetch SVG files and embed them INLINE (not as <img>), so
 // that stroke="currentColor" follows the button's text color (hover,
 // "active" state, a future dark mode -- all via CSS, without having to
@@ -221,6 +232,7 @@ function showOutputNote(text) {
 }
 
 function loadExample() {
+  if (!EDITOR_OPTIONS.localBackup) return;
   if (!EXAMPLE_NAME || !editorIsEmpty()) return;
   fetch('static/examples/' + EXAMPLE_NAME + '.txt', { cache: 'no-cache' })
     .then(function (res) {
@@ -246,7 +258,7 @@ function initNewCalculation() {
 }
 
 // --- Open file ---
-fileInput.addEventListener('change', function () {
+if (fileInput) fileInput.addEventListener('change', function () {
   const file = fileInput.files[0];
   if (!file) return;
 
@@ -404,6 +416,7 @@ function touchTask() {
 // code and must not be overwritten, but its pictures are not in the page:
 // they are taken from the backup.
 function restoreAutosave() {
+  if (!EDITOR_OPTIONS.localBackup) return;
   let saved;
   try {
     saved = window.localStorage.getItem(AUTOSAVE_TASK_KEY);
@@ -423,6 +436,7 @@ let autosaveWarned = false;
 let scheduleAutosave = function () {}; // replaced by initAutosave()
 
 function saveAutosave(notify) {
+  if (!EDITOR_OPTIONS.localBackup) return;
   try {
     window.localStorage.setItem(AUTOSAVE_TASK_KEY, getFileText());
     touchTask();
@@ -439,6 +453,7 @@ function saveAutosave(notify) {
 }
 
 function initAutosave() {
+  if (!EDITOR_OPTIONS.localBackup) return; // scheduleAutosave stays a no-op
   restoreAutosave();
 
   let debounceTimer = null;
@@ -683,9 +698,14 @@ function updatePrintTitle() {
 function showSheet(index) {
   activeSheet = index;
   codeTextarea.value = sheets[index].code;
+  updateLineNumbers();
   renderTabs();
   updateHiddenFields();
   updatePrintTitle();
+  // for a shell that shows something next to the sheet (e.g. a task)
+  document.dispatchEvent(new CustomEvent('engipad:sheet-shown', {
+    detail: { name: sheets[index].name, index: index },
+  }));
 }
 
 // Loads a whole workbook text (open file, restored autosave, page load).
@@ -725,6 +745,7 @@ function switchToSheet(index) {
 }
 
 function addSheet() {
+  if (EDITOR_OPTIONS.fixedSheets) return;
   flushHistory();
   syncActiveSheet();
   if (sheets.length === 1 && sheets[0].name === null) sheets[0].name = freeSheetName();
@@ -736,6 +757,7 @@ function addSheet() {
 }
 
 function deleteSheet(index) {
+  if (EDITOR_OPTIONS.fixedSheets) return;
   flushHistory();
   syncActiveSheet();
   const name = sheets[index].name;
@@ -759,6 +781,7 @@ function deleteSheet(index) {
 
 // Renames a sheet and rewrites "Old::" references in ALL sheets.
 function renameSheet(index, newName) {
+  if (EDITOR_OPTIONS.fixedSheets) return;
   flushHistory();
   syncActiveSheet();
   const oldName = sheets[index].name;
@@ -771,6 +794,7 @@ function renameSheet(index, newName) {
   sheets[index].name = newName;
 
   codeTextarea.value = sheets[activeSheet].code;
+  updateLineNumbers();
   try { codeTextarea.setSelectionRange(selection, selection); } catch (e) { /* ignore */ }
   renderTabs();
   updateHiddenFields();
@@ -780,6 +804,7 @@ function renameSheet(index, newName) {
 }
 
 function startRename(index, tabEl) {
+  if (EDITOR_OPTIONS.fixedSheets) return;
   const oldName = sheets[index].name;
   const input = document.createElement('input');
   input.type = 'text';
@@ -847,13 +872,13 @@ function renderTabs() {
     const tab = document.createElement('span');
     tab.className = 'sheet-tab' + (index === activeSheet ? ' is-active' : '');
     tab.setAttribute('role', 'tab');
-    tab.title = 'Double-click to rename';
+    if (!EDITOR_OPTIONS.fixedSheets) tab.title = 'Double-click to rename';
 
     const label = document.createElement('span');
     label.textContent = sh.name;
     tab.appendChild(label);
 
-    if (index === activeSheet) {
+    if (index === activeSheet && !EDITOR_OPTIONS.fixedSheets) {
       const close = document.createElement('button');
       close.type = 'button';
       close.className = 'sheet-tab-close';
@@ -866,6 +891,7 @@ function renderTabs() {
 
     tab.addEventListener('click', function () { switchToSheet(index); });
     tab.addEventListener('dblclick', function (e) {
+      if (EDITOR_OPTIONS.fixedSheets) return;
       e.preventDefault();
       if (index !== activeSheet) { syncActiveSheet(); showSheet(index); runLiveUpdate(); }
       startRename(index, box.children[index]);
@@ -1418,12 +1444,80 @@ function exportImagesJson() {
   return Object.keys(data).length ? JSON.stringify(data) : '';
 }
 
+// --- Line numbers and line spacing of the editor ---
+// The numbers count the lines of the sheet shown, from 1, like the error
+// messages ("Error in line 3"). The editor does not wrap lines
+// (white-space: pre), so every text line is exactly one number.
+let lineNumberCount = 0;
+
+function updateLineNumbers() {
+  const gutter = document.getElementById('line-numbers');
+  if (!gutter) return;
+  const count = codeTextarea.value.split('\n').length;
+  if (count !== lineNumberCount) {
+    const numbers = [];
+    for (let i = 1; i <= count; i++) numbers.push(i);
+    gutter.textContent = numbers.join('\n');
+    lineNumberCount = count;
+  }
+  gutter.scrollTop = codeTextarea.scrollTop;
+}
+
+// Settings -> "Line spacing" (percent of the original line-height): takes
+// effect while typing; the server reads the same field (Python:
+// core/request_options.py, parse_line_spacing_pct) for the next page.
+function applyLineSpacing() {
+  const input = document.getElementById('linespacing-input');
+  const wrap = document.querySelector('.editor-wrap');
+  if (!input || !wrap) return;
+  const fallback = parseFloat(input.getAttribute('data-default')) || 100;
+  const min = parseFloat(input.getAttribute('data-min')) || 80;
+  const max = parseFloat(input.getAttribute('data-max')) || 250;
+  const base = parseFloat(input.getAttribute('data-base')) || 1.8;
+  let pct = parseFloat(input.value.trim());
+  if (!(pct > 0) || !isFinite(pct)) pct = fallback;
+  pct = Math.max(min, Math.min(max, Math.round(pct)));
+  wrap.style.setProperty('--editor-line-height', String(+(base * pct / 100).toPrecision(4)));
+  updateLineNumbers();
+}
+
+function initLineNumbers() {
+  codeTextarea.addEventListener('input', updateLineNumbers);
+  codeTextarea.addEventListener('scroll', function () {
+    const gutter = document.getElementById('line-numbers');
+    if (gutter) gutter.scrollTop = codeTextarea.scrollTop;
+  });
+  window.addEventListener('resize', updateLineNumbers);
+  const input = document.getElementById('linespacing-input');
+  if (input) input.addEventListener('input', applyLineSpacing);
+  updateLineNumbers();
+}
+
+// For a shell that keeps the workbook itself: all sheets, a whole
+// workbook to load (like Open: undo starts afresh), the sheet shown.
+function getSheets() {
+  syncActiveSheet();
+  return sheets.map(function (sh) { return { name: sh.name, code: sh.code }; });
+}
+
+function setWorkbook(text, activeName) {
+  loadWorkbookText(text, activeName || '');
+  resetHistory();
+}
+
+function activeSheetName() {
+  return sheets[activeSheet].name;
+}
+
 // What the shells (server_shell.js, web/web_shell.js) may use.
 window.EngiPadEditor = {
   applyResultPage: applyResultPage,
   exportImagesJson: exportImagesJson,
   saveAutosave: saveAutosave,
   updateHiddenFields: updateHiddenFields,
+  getSheets: getSheets,
+  setWorkbook: setWorkbook,
+  activeSheetName: activeSheetName,
 };
 
 loadIcons();
@@ -1431,6 +1525,7 @@ initDropdowns();
 initToolbarOverflow();
 initAutosave();
 initSheets();
+initLineNumbers();
 initPictures();
 initHistory();
 initNewCalculation();

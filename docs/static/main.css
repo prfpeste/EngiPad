@@ -297,18 +297,57 @@ body {
   padding: 12px;
 }
 
+/* The editor: line numbers + textarea in one frame (the frame used to be
+   the textarea's own border). Both use --editor-line-height (Settings ->
+   "Line spacing", set on .editor-wrap), so the numbers stay level with
+   the lines. */
+.editor-box {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+.editor-box:focus-within {
+  border-color: var(--border-strong);
+}
+
+.line-numbers {
+  flex: 0 0 auto;
+  min-width: 3.2em;
+  /* same vertical padding as the textarea; a large bottom padding lets
+     the numbers follow a textarea that has a horizontal scrollbar */
+  padding: 10px 8px 60px 8px;
+  border-right: 1px solid var(--border-strong);
+  background: var(--bg-header);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: inherit;
+  line-height: var(--editor-line-height, 1.8);
+  text-align: right;
+  white-space: pre;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 textarea {
   flex: 1;
   width: 100%;
+  min-width: 0;
   resize: none;
   font-family: var(--font-mono);
   font-size: inherit;
-  line-height: 1.8;
+  line-height: var(--editor-line-height, 1.8);
   box-sizing: border-box;
   overflow: auto;
   white-space: pre;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border: none;
+  border-radius: 0;
   background: var(--bg-panel);
   padding: 10px 12px;
   color: var(--text-primary);
@@ -316,7 +355,6 @@ textarea {
 
 textarea:focus {
   outline: none;
-  border-color: var(--border-strong);
 }
 
 .output-container {
