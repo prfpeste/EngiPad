@@ -355,3 +355,67 @@ class TestRewriteFunctions:
         template = (Path(__file__).resolve().parent.parent / "templates" / "base.html").read_text(encoding="utf-8")
         for snippet in ("simplify()", "expand()", "factor()"):
             assert f"insertSnippet('{snippet}'" in template
+
+
+class TestNthRoot:
+    """root(x, y) = x^(1/y), added 27.11.2026 (version 1.1.7): the
+    principal root, like SymPy; shown as the y-th root sign."""
+
+    def test_cube_root(self):
+        assert contents("a = root(8, 3)\n")[-1] == r"a = \sqrt[3]{8} = 2"
+
+    def test_principal_root_of_a_negative_number(self):
+        out = contents("b = root(-8, 3)\n")[-1]
+        assert out.startswith(r"b = \sqrt[3]{-8} = ")
+        assert "1.732" in out and out.endswith(" i")
+
+    def test_root_with_index_two_is_the_square_root(self):
+        assert contents("g = root(9, 2)\n")[-1] == r"g = \sqrt{9} = 3"
+
+    def test_units(self):
+        assert contents("c = root(8'm^3, 3)\n")[-1].endswith(r"= 2\,\mathrm{m}")
+        assert contents("d = root(16'm^4, 4) | mm\n")[-1].endswith(r"= 2000\,\mathrm{mm}")
+        assert contents("V = 1'L\ns = root(V, 3) | cm\n")[-1] == r"s = \sqrt[3]{V} = 10\,\mathrm{cm}"
+
+    def test_result_can_be_added_to_a_length(self):
+        # exact exponent 1/3: the unit is meter, not meter**1.0
+        assert contents("w = root(8'm^3, 3) + 1'm\n")[-1].endswith(r"= 3\,\mathrm{m}")
+
+    def test_decimal_index(self):
+        assert contents("f = root(32, 2.5)\n")[-1] == r"f = \sqrt[2.5]{32} = 4"
+
+    def test_symbolic(self):
+        assert contents("e = root(x, 3)\n")[-1] == r"e = \sqrt[3]{x} = x^{\frac{1}{3}}"
+
+    def test_index_from_a_variable(self):
+        assert contents("n = 4\nq = root(81, n)\n")[-1] == r"q = \sqrt[n]{81} = 3"
+
+    def test_in_own_function_and_plot(self):
+        out = contents("f(t) = root(t, 3)\nf(27'm^3)\n")
+        assert out[-1].endswith(r"= 3\,\mathrm{m}")
+        blocks = evaluate_code("plot(root(x, 3), x, 0, 8)\n")
+        assert blocks[-1][-1]["type"] == "plot"
+
+    def test_nsolve(self):
+        out = contents("r = nsolve(root(x, 3) - 2, x, 5)\n")[-1]
+        assert out.endswith("= 8")
+
+    @pytest.mark.parametrize("code, message", [
+        ("h = root(8, 0)\n", "not defined for y = 0"),
+        ("k = root(8, 3'm)\n", "must be dimensionless"),
+        ("l = root(8)\n", "needs two arguments"),
+        ("m = root(vec(1, 8), 3)\n", "single values"),
+    ])
+    def test_errors(self, code, message):
+        assert message in contents(code)[-1]
+
+    def test_toolbar_button_next_to_the_square_root(self):
+        from pathlib import Path
+
+        template = (Path(__file__).resolve().parent.parent / "templates" / "base.html").read_text(encoding="utf-8")
+        sqrt_button = template.index("insertSnippet('sqrt()', 1);")
+        root_button = template.index("insertSnippet('root(, )', 3);")
+        assert sqrt_button < root_button
+        # directly the next button: only its own "<button" lies between
+        assert template[sqrt_button:root_button].count("<button") == 1
+        assert ">ʸ√x</button>" in template[root_button:root_button + 200]

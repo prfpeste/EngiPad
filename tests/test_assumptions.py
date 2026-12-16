@@ -49,7 +49,7 @@ class TestEffect:
         assert last("sqrt(T^2)\n") == r"\sqrt{T^{2}} = \sqrt{T^{2}}"
 
     def test_complex_solutions_disappear(self):
-        assert last("solve(Eq(x^2 + a^2, 0), x)\n").endswith(r"= \left[ - i a, \  i a\right]")
+        assert last("solve(Eq(x^2 + a^2, 0), x)\n").endswith(r"= \left[ - i \cdot a, \  i \cdot a\right]")
         assert last("assume(a > 0)\nsolve(Eq(x^2 + a^2, 0), x)\n").endswith(r"= \left[ \right]")
 
     def test_several_conditions_in_one_line(self):

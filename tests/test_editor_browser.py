@@ -255,6 +255,71 @@ class TestSnippetsAndPictures:
         assert 'picture("small"' in text(page)
 
 
+class TestLineNumbers:
+    """Line numbers left of the editor and the "Line spacing" setting
+    (27.11.2026, version 1.1.7)."""
+
+    def _numbers(self, page):
+        return page.evaluate("document.getElementById('line-numbers').textContent").split("\n")
+
+    def test_one_number_per_line(self, page):
+        type_text(page, "a = 1\nb = 2\n\nc = 3")
+        assert self._numbers(page) == ["1", "2", "3", "4"]
+
+    def test_numbers_follow_undo_and_sheet_switch(self, page):
+        type_text(page, "a = 1\nb = 2\nc = 3")
+        page.evaluate("addSheet()")
+        type_text(page, "x = 1")
+        assert self._numbers(page) == ["1"]
+        page.evaluate("switchToSheet(0)")
+        assert self._numbers(page) == ["1", "2", "3"]
+        page.click("#undo-btn")
+        assert len(self._numbers(page)) == len(text(page).split("\n"))
+
+    def test_numbers_stay_level_with_the_lines(self, page):
+        code = "\n".join(f"a_{i} = {i}" for i in range(1, 80))
+        page.fill("#code-textarea", code)
+        page.evaluate("document.getElementById('code-textarea').scrollTop = 500")
+        page.wait_for_timeout(100)
+        sizes = page.evaluate("""() => {
+            const t = document.getElementById('code-textarea');
+            const g = document.getElementById('line-numbers');
+            const ts = getComputedStyle(t), gs = getComputedStyle(g);
+            return [t.scrollTop, g.scrollTop, ts.lineHeight, gs.lineHeight,
+                    ts.paddingTop, gs.paddingTop, ts.fontSize, gs.fontSize,
+                    t.getBoundingClientRect().top, g.getBoundingClientRect().top];
+        }""")
+        assert sizes[0] == sizes[1] == 500
+        assert sizes[2] == sizes[3] and sizes[4] == sizes[5] and sizes[6] == sizes[7]
+        assert sizes[8] == sizes[9]
+
+    def test_line_spacing_setting_takes_effect_while_typing(self, page):
+        from core.request_options import DEFAULT_LINE_SPACING
+
+        def heights():
+            return page.evaluate("""() => [
+                getComputedStyle(document.getElementById('code-textarea')).lineHeight,
+                getComputedStyle(document.getElementById('line-numbers')).lineHeight]""")
+
+        def set_spacing(value):
+            page.evaluate("""(v) => { const i = document.getElementById('linespacing-input');
+                i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); }""", value)
+
+        # 14 px font: line-height 1.8 * percent / 100
+        default = heights()
+        assert default[0] == default[1] == f"{14 * 1.8 * int(DEFAULT_LINE_SPACING) / 100:g}px"
+        set_spacing("150")
+        assert heights() == ["37.8px", "37.8px"]
+        set_spacing("100")
+        assert heights() == ["25.2px", "25.2px"]
+        set_spacing("abc")
+        assert heights() == default                       # invalid -> default
+
+    def test_line_numbers_are_not_printed(self, page):
+        page.emulate_media(media="print")
+        assert page.evaluate("getComputedStyle(document.querySelector('.col-input')).display") == "none"
+
+
 class TestSheets:
     def _two_sheets(self, page):
         type_text(page, "a = 5")
@@ -413,7 +478,7 @@ class TestTypesetOutputOffline:
 
     def test_comment_markup_is_shown_as_text_and_not_run(self, page):
         self.calculate(page)
-        shown = page.locator(".col-result mjx-container").first.text_content()
+        shown = page.locator(".col-result .engi-text").first.text_content()
         assert "a<b and c>d" in shown
         assert "<img src=x onerror=alert(1)>" in shown
         assert page.locator(".col-result img[src='x']").count() == 0

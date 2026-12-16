@@ -177,8 +177,8 @@ class TestCalculations:
 
     def test_example_sheets_give_the_same_formulas_as_cpython(self, session):
         """Every formula of the browser page equals the one this CPython
-        computes with the same engine (CoolProp 7.2 in the browser vs 6.8
-        here agree far beyond the displayed digits)."""
+        computes with the same engine (CoolProp 7.2.0 here and in
+        the browser)."""
         from web import engipad_web
         session.wait_ready(complete=True)
         for code, expected in self.SHEETS:
@@ -229,6 +229,12 @@ class TestCalculations:
 
 
 class TestBackgroundLoading:
+    def test_state_diagram_with_saturation_curve(self, session):
+        session.wait_ready()
+        html = session.calculate(
+            "plot_xy(vec(401.4, 416.3)'kJ/kg, vec(3.5, 7.7)'bar, R134a, log=y)\n")
+        assert "data:image/png;base64," in html and "Error" not in html
+
     def test_plot_and_prop_right_after_ready_wait_for_their_packages(self, session):
         session.wait_ready()
         assert session.state() == "ready"        # background not finished yet
@@ -337,6 +343,20 @@ class TestStartWithoutSnapshot:
             assert "= 256" in _result_area(html)
         finally:
             s.close()
+
+
+def test_example_is_loaded_and_calculated(browser, urls):
+    def example(route):
+        route.fulfill(status=200, content_type="text/plain; charset=utf-8",
+                      body="t = 150's ; v = 55'km/h\ns = v * t | m\n")
+
+    s = Session(browser, urls["page"] + "?example=hex", routes=[("**/static/examples/hex.txt", example)])
+    try:
+        s.frame.wait_for_function("document.getElementById('code-textarea').value.includes('150')")
+        s.frame.wait_for_function("document.querySelector('.col-result').textContent.includes('2291.7')",
+                                  timeout=120_000)
+    finally:
+        s.close()
 
 
 def test_check_in_a_moodle_question_brings_work_and_result_back(browser, urls):

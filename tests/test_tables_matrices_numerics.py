@@ -297,7 +297,7 @@ class TestNsolveSmallStartValues:
     """A1 (20.11.2026): with ONE start value mpmath's secant method takes
     x0 + 0.25 as second point, a fixed step in SI base units. For unknowns
     that are small in SI (cm, mV, uF) that point lies where the function is
-    flat, and nsolve reported "Could not find root". _solve_one() now gives
+    flat, and nsolve reported "Could not find root". _search_root() gives
     a second point 0.1 % next to the start value."""
 
     def test_heat_conduction_depth_in_cm(self):
@@ -329,14 +329,53 @@ class TestNsolveSmallStartValues:
     def test_negative_start_value(self):
         assert _magnitude(last("z_2 =: nsolve(z^3 + 8'cm^3, z, -1'cm) | cm\n"), r"\,\mathrm{cm}") == pytest.approx(-2, rel=1e-6)
 
-    def test_second_start_point(self):
-        from mathlib.functions import _secant_start
 
-        assert _secant_start(0) == 0
-        assert _secant_start(sp.Integer(0)) == 0
-        first, second = _secant_start(sp.Float("0.05"))
-        assert first == sp.Float("0.05")
-        assert float(second) == pytest.approx(0.05005)
+class TestNsolveIsSure:
+    """15.12.2026: sp.nsolve() accepted every point with a remainder below
+    1e-9 ABSOLUTE. In SI base units 100 mm^4 is 1e-10 m^4, so it returned
+    wrong numbers without a word (2.20 mm instead of 6.72 mm), and refused
+    correct solutions of equations with large numbers."""
+
+    @pytest.mark.parametrize("start", ["0.1'mm", "2'mm", "10'mm", "1'm"])
+    def test_diameter_from_a_small_moment_of_inertia(self, start):
+        code = f"d_1 =: nsolve(Eq(pi*d^4/64, 100'mm^4), d, {start}) | mm\n"
+        assert _magnitude(last(code), r"\,\mathrm{mm}") == pytest.approx((6400 / math.pi) ** 0.25, rel=1e-4)
+
+    def test_system_with_small_values(self):
+        code = "r =: nsolve([Eq(b*h^3/12, 200'mm^4), Eq(h, 2*b)], [b, h], [2'mm, 2'mm])\nh_1 =: r[2] | mm\n"
+        assert _magnitude(last(code), r"\,\mathrm{mm}") == pytest.approx(4800 ** 0.25, rel=1e-4)
+
+    def test_large_numbers(self):
+        assert last("x_1 =: nsolve(x^2 - 2e20, x, 1e10)\n") == r"x_{\text{1}} = 1.4142\cdot 10^{10}"
+
+    def test_double_root_fraction_and_fluid_in_a_system(self):
+        assert last("a =: nsolve((x - 1)^2, x, 3)\n") == "a = 1"
+        assert last("a =: nsolve(Eq(1/(x - 1), 2), x, 1)\n") == "a = 1.5"
+        assert last("a =: nsolve(x^2 - 4, x, 2)\n") == "a = 2"
+        assert last("a =: nsolve(x^3, x, 0)\n") == "a = 0"
+
+    def test_real_solution_found_by_way_of_negative_numbers(self):
+        assert last("a =: nsolve(sqrt(x) - 2.13, x, -2.94)\n") == "a = 4.5369"     # was ... - 1.6e-35 i
+        assert last("a =: nsolve(x^2 + 1, x, ⅈ)\n").endswith("i")                  # a real complex one stays
+
+    def test_friction_factor_in_a_system(self):
+        code = (
+            "r =: nsolve([Eq(1/sqrt(λ), -2*log(2.51/(q*sqrt(λ)) + 1e-4/3.71, 10)), Eq(q, 1.5e5 + 1e5*λ)],"
+            " [λ, q], [0.02, 1e5])\nδ =: abs(1/sqrt(r[1]) + 2*log(2.51/(r[2]*sqrt(r[1])) + 1e-4/3.71, 10)) < 1e-9\n"
+        )
+        assert last(code).endswith(r"\text{true}")
+
+    @pytest.mark.parametrize("call, message", [
+        ("nsolve(exp(-x), x, 1)", "no solution found from this start value"),   # was 22.02
+        ("nsolve(1e6*(sin(x) + 4.34/6), x, 1.87)", "no solution found from this start value"),   # ran off to 8e12
+        ("nsolve(x^2 + 1, x, 1)", "no solution found from this start value"),
+        ("nsolve(1/x - sqrt(x)/x^2, x, 0)", "no value at the start value"),     # was an empty message
+        ("nsolve([Eq(1/a + b, 3), Eq(a*b, 2)], [a, b], [0, 0])", "no value at the start value"),
+        ("nsolve([Eq(a + b, 3), Eq(2*a + 2*b, 6)], [a, b], [1, 1])", "not independent"),
+        ("nsolve(5, x, 1)", "does not occur"),
+    ])
+    def test_says_why_there_is_no_result(self, call, message):
+        assert message in last(f"y = {call}\n")
 
 
 class TestFunctionNamesAsPlainVariables:

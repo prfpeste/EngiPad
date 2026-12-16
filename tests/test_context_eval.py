@@ -1153,3 +1153,25 @@ class TestTextKeepsSpaceRuns:
     def test_special_characters_still_escaped(self):
         from mathlib.units import text_to_latex
         assert text_to_latex("50%  off") == r"\text{50\%}\ \ \text{off}"
+
+
+class TestNamesInListsOfSolutions:
+    """Variables in several solutions look like everywhere else."""
+
+    @pytest.mark.parametrize("name, latex", [
+        ("F_max", r"F_{\text{max}}"),
+        ("F_{a,b}", r"F_{\text{a,b}}"),       # was F^{calcpad b}_{a comma}
+        ("ω_d", r"\omega_{\text{d}}"),
+        ("Q__dot_max", r"\dot{Q}_{\text{max}}"),
+    ])
+    def test_list(self, name, latex):
+        from core.engine import evaluate_code
+
+        content = evaluate_code(f"L =: solve(Eq(x^2, {name}), x)\n")[-1][0]["content"]
+        assert content == rf"L = \left[ - \sqrt{{{latex}}}, \  \sqrt{{{latex}}}\right]"
+
+    def test_system(self):
+        from core.engine import evaluate_code
+
+        content = evaluate_code("L =: solve([Eq(x + y, F_max), Eq(x - y, ω_d)], [x, y])\n")[-1][0]["content"]
+        assert content.count(r"F_{\text{max}}") == 2 and content.count(r"\omega_{\text{d}}") == 2

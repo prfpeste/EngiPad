@@ -489,3 +489,35 @@ class TestSolveKeepsSymbolicSolutions:
     def test_complex_solutions_only_with_csolve(self):
         assert last("solve(Eq(x^2, -4), x)\n").endswith(r"= \left[ \right]")
         assert last("csolve(Eq(x^2, -4), x)\n").endswith(r"= \left[ - 2 i, \  2 i\right]")
+
+
+class TestDerivedUnitsHaveTheirBaseDimension:
+    """15.12.2026: SymPy keeps the dimension a unit was defined with, so
+    force/area and "pressure" looked incompatible (p/1'kW + 1 as well)."""
+
+    @pytest.mark.parametrize("code, result", [
+        ("F = 5'kN ; A = 2'm^2\nb =: F/A + 1'kPa\n", r"b = 3500\,\mathrm{Pa}"),
+        ("F = 5'kN ; A = 2'm^2\nb =: F/A/(1'kPa) + 1\n", "b = 3.5"),
+        ("F = 5'kN ; A = 2'm^2\nb =: F/A > 1'kPa\n", r"b = \text{true}"),
+        ("W = 5'J\nb =: W + 1'N*m\n", r"b = 6\,\mathrm{J}"),
+        ("U = 5'V\nb =: U/(1'V) + 1\n", "b = 6"),
+        ("U = 5'V ; I_1 = 2'A\nb =: U/I_1 + 1'Ohm\n", r"b = 3.5\,\mathrm{\Omega}"),
+        ("p = 5'kW\nb =: p/1'kW + 1\n", "b = 6"),
+        ("p = 5'kW\nb =: 1 - p/1'kW\n", "b = -4"),
+        ("p = 5'kJ\nb =: min(p/1'kJ, 1)\n", "b = 1"),
+        ("p = 5'kW\nb =: if(p/1'kW > 1, 2, 3)\n", "b = 2"),
+        ("p = 5'kW\nb =: round(p/1'kW + 0.4)\n", "b = 5"),
+        ("p = 5'kW\nb =: sin(p/1'kW)\n", "b = -0.95892"),
+        ("p = 5'kW\nb =: 2^(p/1'kW)\n", "b = 32"),
+        ("p = 5'kW\nb =: interp(vec(1, 9), vec(1, 2), p/1'kW)\n", "b = 1.5"),
+    ])
+    def test_allowed(self, code, result):
+        assert last(code) == result
+
+    @pytest.mark.parametrize("code", [
+        "b = 5'kg + 3'm\n", "b = 5'J + 3'Pa\n", "F = 5'kN\nb = F/1'm + 1'kPa\n",
+        "b = min(5'kW, 3'kJ)\n", "b = 5'kW > 3\n", "b = sin(5'kW)\n", "p = 5'kW\nb = p/1'kJ + 1\n",
+    ])
+    def test_real_mismatch_is_still_an_error(self, code):
+        out = last(code)
+        assert "incompatible units" in out or "must be dimensionless" in out

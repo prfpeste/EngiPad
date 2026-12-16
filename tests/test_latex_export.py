@@ -8,12 +8,14 @@ targeted lists of {"type": ...} dicts) instead of evaluating real code
 each time, except where the full path (Flask route) is under test.
 """
 
+import shutil
+import subprocess
 import zipfile
 from io import BytesIO
 
 import pytest
 
-from core.latex_export import build_latex_document
+from core.latex_export import build_latex_document, with_supported_characters
 
 
 # ---------------------------------------------------------------------
@@ -66,7 +68,7 @@ class TestBuildLatexDocument:
     def test_latex_item_is_wrapped_in_display_math(self):
         results = [[{"type": "latex", "content": r"a = 2 + 3 = 5"}]]
         tex, images = build_latex_document(results)
-        assert r"\[ a = 2 + 3 = 5 \]" in tex
+        assert r"\engiformula{a = 2 + 3 = 5}" in tex
         assert images == []
 
     def test_multiple_items_in_one_block_each_get_their_own_display_math(self):
@@ -75,8 +77,8 @@ class TestBuildLatexDocument:
             {"type": "latex", "content": "b = 2"},
         ]]
         tex, _ = build_latex_document(results)
-        assert r"\[ a = 1 \]" in tex
-        assert r"\[ b = 2 \]" in tex
+        assert r"\engiformula{a = 1}" in tex
+        assert r"\engiformula{b = 2}" in tex
 
     def test_spacer_becomes_vspace(self):
         results = [[{"type": "spacer"}]]
@@ -145,7 +147,7 @@ class TestExportLatexRoute:
         assert "engipad_export.tex" in response.headers["Content-Disposition"]
 
         tex = response.get_data(as_text=True)
-        assert r"\[ a = 2 + 3 \cdot 4 = 14 \]" in tex
+        assert r"\engiformula{a = 2 + 3 \cdot 4 = 14}" in tex
 
     def test_export_with_plot_returns_zip_with_tex_and_png(self, client):
         response = client.post(
@@ -173,7 +175,7 @@ class TestExportLatexRoute:
             "/export/latex", data={"code": "a = 1/3\n", "precision": "1"}
         )
         tex = response.get_data(as_text=True)
-        assert r"\[ a = \frac{1}{3} = 0.333 \]" in tex
+        assert r"\engiformula{a = \frac{1}{3} = 0.333}" in tex
 
     def test_export_uses_the_submitted_unit_font_size(self, client):
         response = client.post(
@@ -322,3 +324,83 @@ class TestUnitSizeMacroCompilesWithPdflatex:
 
         assert proc.returncode == 0, proc.stdout[-2000:]
         assert (tmp_path / "doc.pdf").exists()
+
+
+# --- Long lines and special characters ------------------------------------
+
+def _pdflatex(tex, folder, images=()):
+    """(return code, log) of a real run."""
+    if shutil.which("pdflatex") is None:
+        pytest.skip("pdflatex not installed")
+    (folder / "doc.tex").write_text(tex, encoding="utf-8")
+    for name, data in images:
+        (folder / name).write_bytes(data)
+    run = subprocess.run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "doc.tex"],
+                         cwd=folder, capture_output=True, timeout=60)
+    return run.returncode, run.stdout.decode("utf-8", errors="replace")
+
+
+def _export(code, **options):
+    from core.engine import evaluate_code
+    return build_latex_document(evaluate_code(code), **options)[0]
+
+
+class TestLongLines:
+    def test_text_and_formulas_become_a_paragraph(self):
+        tex = _export("'Breite' ; b = 2 ; ', Höhe' ; h = 3 ; l = 4")
+        assert (r"\engiline{Breite \engiinline{b = 2}, Höhe \engiinline{h = 3}"
+                r"\hspace{1em}\engiinline{l = 4}}") in tex
+
+    def test_bold_text_and_several_spaces(self):
+        assert r"\engiline{\textbf{a \ \ b}}" in _export('"a   b"')
+
+    def test_nothing_is_wider_than_the_text(self, tmp_path):
+        code = "\n".join([
+            "'" + "Ein langer Satz über den Träger auf zwei Stützen. " * 5 + "'",
+            " ; ".join(f"b_{n} = {n}0'mm" for n in range(1, 20)),
+            "y = " + " + ".join(f"x_{n}/(x_{n} + 1)" for n in range(1, 30)),
+            "'Wert' ; z = " + " + ".join(f"x_{n}/(x_{n} + 1)" for n in range(1, 30)) + " ; ', Ende'",
+            "A = mat([[1, 2], [3, 4]])'kN",
+            "fehler = " + " + ".join(f"sehr_lange_{n}" for n in range(1, 20)) + " + (",
+        ])
+        status, log = _pdflatex(_export(code, unit_scale=0.8), tmp_path)
+        assert status == 0, log[-1500:]
+        assert "Overfull" not in log
+
+
+class TestSpecialCharacters:
+    GREEK = "αβγδεζηθϑικλμνξπρστυφϕχψωΓΔΘΛΞΠΣΥΦΨΩ"
+    OTHER = "äöüßÄÖÜéèñçøłŠž°²³µ·×±§–—„“”‚‘’…€≤≥≠≈→∞√✓∑∫∂∅⌀−\u00a0\u2009\u202f"
+
+    def test_all_compile_in_texts_and_in_names(self, tmp_path):
+        lines = [f"'x {c} y'" for c in self.GREEK + self.OTHER] + [f"{c}p = 3" for c in self.GREEK]
+        tex = _export("\n".join(lines))
+        assert "?" not in tex
+        status, log = _pdflatex(tex, tmp_path)
+        assert status == 0, log[-1500:]
+
+    def test_unknown_characters_never_stop_the_pdf(self, tmp_path):
+        tex = _export("'a 😀 b ŉ c ế d \u0301 e 中 f \x0c g'")
+        assert "😀" not in tex and "中" not in tex
+        assert "c e d" in tex                       # only the accent is lost
+        status, log = _pdflatex(tex, tmp_path)
+        assert status == 0, log[-1500:]
+
+    def test_decomposed_umlaut(self):
+        assert "Größe" in _export("'Gro\u0308ße'")
+
+    def test_declared_only_when_used_and_only_once(self):
+        assert "DeclareUnicodeCharacter" not in _export("'Text' ; a = 1")
+        tex = with_supported_characters(_export("'σ und σ'"))
+        assert tex.count(r"\DeclareUnicodeCharacter{03C3}") == 1
+
+    def test_pairs_are_not_joined_to_another_character(self, tmp_path):
+        tex = _export("'a -- b --- c << d >> e ,, f `` g ?` h'\nx = (3+")
+        assert "a -{}- b -{}-{}- c <{}< d >{}> e ,{}, f `{}` g ?{}` h" in tex
+        assert "(3+ -{}- Something" in tex
+        status, log = _pdflatex(tex, tmp_path)
+        assert status == 0, log[-1500:]
+        if shutil.which("pdftotext"):
+            shown = subprocess.run(["pdftotext", "doc.pdf", "-"], cwd=tmp_path,
+                                   capture_output=True, text=True).stdout
+            assert "a -- b --- c << d >> e ,, f" in shown

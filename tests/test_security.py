@@ -21,6 +21,7 @@ eval()-based path (e.g. as a "quick fix" for a parser gap), this should
 catch it immediately.
 """
 
+import re
 import pytest
 
 from core.context import EvaluationContext
@@ -280,19 +281,28 @@ class TestUnknownFunctionsNeverReachLambdify:
                 continue
             if path.name == "functions.py":
                 assert '"nsolve": _nsolve' in source
-                # nsolve: the system case in _nsolve() and twice in
-                # _solve_one(), which only _nsolve() calls -- after
-                # reject_unknown_functions(list(args), "nsolve()").
-                assert source.count("sp.nsolve(") == 3
-                solver = source.index("def _nsolve(")
-                assert source.index('reject_unknown_functions(list(args), "nsolve()")') > solver
-                assert "_solve_one(" not in source[:solver]
-                # lambdify: exactly once, in _nintegrate(), after its guard.
-                code = source.replace("sp.lambdify()", "")  # mentions in comments
-                assert code.count("sp.lambdify(") == 1
+                # SymPy's own nsolve (lambdify inside) is not used at all.
+                code = source.replace("sp.lambdify()", "").replace("sp.nsolve()", "")  # comments
+                assert "sp.nsolve(" not in code
+                # lambdify: exactly twice. Once in _EquationSystem, which
+                # only _find_root() creates, which only _nsolve() calls --
+                # after reject_unknown_functions(list(args), "nsolve()").
+                assert code.count("sp.lambdify(") == 2
+                system = code.index("class _EquationSystem")
+                find_root = code.index("def _find_root(")
+                assert system < code.index("sp.lambdify(") < find_root
+                created = [m.start() for m in re.finditer(r"_EquationSystem\(", code)]
+                assert len(created) == 2 and min(created) > find_root
+                assert max(created) < code.index("def _log_base_10(")
+                solver = code.index("def _nsolve(")
+                guard = code.index('reject_unknown_functions(list(args), "nsolve()")')
+                calls = [m.start() for m in re.finditer(r"(?<!def )_find_root\(", code)]
+                assert len(calls) == 2 and solver < guard < min(calls)
+                assert max(calls) < code.index("\ndef ", solver)
+                # The other one in _nintegrate(), after its guard.
                 integrate = code.index("def _nintegrate(")
                 guard = code.index('reject_unknown_functions(list(args), "nintegrate()")')
-                assert integrate < guard < code.index("sp.lambdify(")
+                assert integrate < guard < code.rindex("sp.lambdify(")
                 continue
             assert "lambdify(" not in source.replace("lambdify()", ""), path
 
@@ -419,8 +429,8 @@ class TestUserFunctionsKeepTheGuard:
         assert rendered.count("'type': 'plot'") == 1   # the first one is a normal plot
 
     def test_placeholder_of_an_undefined_function_is_still_refused(self):
-        rendered = str(evaluate_code("plot(g(x), x)\ny = nsolve(g(x), x, 1)\n"))
-        assert rendered.count("Unknown function") == 2
+        blocks = evaluate_code("plot(g(x), x)\ny = nsolve(g(x), x, 1)\n")
+        assert ["Unknown function" in block[0]["content"] for block in blocks] == [True, True]
 
     def test_function_body_is_stored_as_a_tree_not_as_text(self):
         from core.context import EvaluationContext

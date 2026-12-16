@@ -344,3 +344,39 @@ class TestParserErrors:
     def test_pipe_desired_unit_raises(self):
         with pytest.raises(ValueError):
             parse("F | kN")
+
+
+class TestErrorMessages:
+    """Syntax errors in the words of the user, as shown in the result."""
+
+    @pytest.mark.parametrize("line, message", [
+        ("plot(q, x", 'Closing bracket ")" is missing.'),
+        ("a = (3 + 4", 'Closing bracket ")" is missing.'),
+        ("a = x[1", 'Closing bracket "]" is missing.'),
+        ("a = (3]", 'Closing bracket ")" expected, not "]", after "(3".'),
+        ("a = 3)", 'Closing bracket ")" without an opening "(".'),
+        ("a = 3+", 'Something is missing after "3+".'),
+        ("a = 3+*4", 'Unexpected "*" after "3+".'),
+        ("a = )", 'Unexpected ")" at the beginning.'),
+        ("a =", "There is nothing to calculate."),
+        ("a = 2x", 'Unexpected "x" after "2". Is an operator such as * missing?'),
+        ("a = sqrt(2 (b))", 'Unexpected "(" after "sqrt(2". Is an operator such as * missing?'),
+        ("a = 3,5", 'Unexpected "," after "3". Decimal numbers are written with a point: 3.5'),
+        ("a = 3.1.5", 'Unexpected ".5" after "3.1". A number has only one decimal point.'),
+        ("a = 5'", "A unit is expected after \"5'\"."),
+        ("a = 5'3", "A unit is expected after \"5'\", not \"3\"."),
+        ("a = 5'm^x", 'The exponent of a unit must be a number, not "x".'),
+        ("a = 5'kW*eta", 'Unknown unit "eta".'),
+        ("a = S1::", 'The name of a variable is missing after "S1::".'),
+        ("a = 3 $ 2", 'Unexpected character "$" after "3".'),
+        ("'Text", "A text needs a ' at both ends, a unit needs a number in front of the '."),
+        ('"Text', 'A text needs a " at both ends.'),
+        # names appear as typed, not in their internal form
+        ("a = (∞ + q_{a,b} + m_x*", 'Something is missing after "(∞ + q_{a,b} + m_x*".'),
+        # a long line: only the end of it
+        ("a = abcdefgh + abcdefgh + abcdefgh +", 'Something is missing after "... + abcdefgh + abcdefgh +".'),
+    ])
+    def test_message(self, line, message):
+        from core.engine import evaluate_code
+        shown = evaluate_code(line)[0][0]["parts"][0]["text"]
+        assert shown == f"Error in line 1: {line} -- {message}"

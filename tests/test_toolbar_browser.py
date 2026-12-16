@@ -295,3 +295,79 @@ class TestOneBackupPerTask:
         page.goto(base_url + "?task=a")
         page.wait_for_selector('button[data-icon="calc"] svg')
         assert page.input_value("#code-textarea") == "in_a = 1"
+
+
+EXAMPLE = "##Given\nt = 150's ; v = 55'km/h\n##Solution\ns = Given::v * Given::t | m\n"
+
+
+class TestExamples:
+    """?example=name opens static/examples/<name>.txt on an empty start."""
+
+    @pytest.fixture
+    def open_example(self, browser, base_url):
+        contexts = []
+
+        def open_(query, context=None, files=None):
+            if context is None:
+                context = browser.new_context(viewport={"width": 1800, "height": 900})
+                contexts.append(context)
+            page = context.new_page()
+            page.errors, page.fetched = [], []
+            page.on("pageerror", lambda e: page.errors.append(str(e)))
+
+            def serve(route):
+                name = route.request.url.rsplit("/", 1)[1].split("?")[0]
+                page.fetched.append(name)
+                body = (files or {"demo.txt": EXAMPLE}).get(name)
+                if body is None:
+                    route.fulfill(status=404, body="not found")
+                else:
+                    route.fulfill(status=200, body=body, content_type="text/plain; charset=utf-8")
+
+            page.route("**/static/examples/*", serve)
+            page.goto(base_url + query, wait_until="domcontentloaded")
+            page.wait_for_selector('button[data-icon="calc"] svg')
+            return page
+        yield open_
+        for c in contexts:
+            c.close()
+
+    def test_example_is_loaded_with_its_sheets(self, open_example):
+        page = open_example("?example=demo")
+        page.wait_for_selector("#sheet-tabs >> text=Solution")
+        assert "t = 150's" in page.input_value("#code-textarea")
+        assert page.fetched == ["demo.txt"]
+        assert not page.is_enabled("#undo-btn")        # like a file opened with Open
+        assert not page.errors
+
+    def test_own_work_comes_back_instead_of_the_example(self, open_example):
+        page = open_example("?example=demo")
+        page.wait_for_selector("#sheet-tabs >> text=Solution")
+        page.fill("#code-textarea", "mine = 1")
+        page.evaluate("window.EngiPadEditor.saveAutosave(false)")
+        again = open_example("?example=demo", context=page.context)
+        again.wait_for_timeout(500)
+        assert "mine = 1" in again.input_value("#code-textarea")
+        assert again.fetched == []                       # not even asked for
+
+    def test_example_does_not_touch_the_normal_backup(self, open_example):
+        page = open_example("")
+        page.fill("#code-textarea", "plain = 1")
+        page.evaluate("window.EngiPadEditor.saveAutosave(false)")
+        ex = open_example("?example=demo", context=page.context)
+        ex.wait_for_selector("#sheet-tabs >> text=Solution")
+        plain = open_example("", context=page.context)
+        assert plain.input_value("#code-textarea") == "plain = 1"
+
+    def test_missing_example_says_so_and_stays_empty(self, open_example):
+        page = open_example("?example=nothere")
+        page.wait_for_selector(".output-container .output-note")
+        assert "Example 'nothere' not found." in page.inner_text(".output-container")
+        assert page.input_value("#code-textarea") == ""
+
+    @pytest.mark.parametrize("name", ["../app", "a/b", "x.txt", "a%2F..%2Fb", ""])
+    def test_only_plain_names_are_used(self, open_example, name):
+        page = open_example("?example=" + name)
+        page.wait_for_timeout(300)
+        assert page.fetched == []
+        assert page.input_value("#code-textarea") == ""

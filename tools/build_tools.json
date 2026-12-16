@@ -1,0 +1,53 @@
+{
+  "_comment": "Programs saved by tools/backup_packages.py. sha256 null: the address always offers the newest build, or no checksum was at hand; SHA256SUMS in the backup then records the file that was saved.",
+  "tools": [
+    {
+      "purpose": "Python 3.14 for Windows (installer)",
+      "file": "python-3.14.11-amd64.exe",
+      "url": "https://www.python.org/ftp/python/3.14.11/python-3.14.11-amd64.exe",
+      "sha256": "6151191bc5710e215e92edd214056313415330105e563c8028b78054539dabae"
+    },
+    {
+      "purpose": "Python 3.13 for Windows (installer)",
+      "file": "python-3.13.17-amd64.exe",
+      "url": "https://www.python.org/ftp/python/3.13.17/python-3.13.17-amd64.exe",
+      "sha256": "5da012101ba2e17113a9a1cd901e9ce1441086f2b7ecb5de06ec94163899a190"
+    },
+    {
+      "purpose": "Python 3.13 for Linux (ready to use after unpacking)",
+      "file": "cpython-3.13.14+20260718-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20260718/cpython-3.13.14%2B20260718-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+      "sha256": "571a710c62520b26dbadbd16e8850e24565c01dea94440223bc16caa21614021"
+    },
+    {
+      "purpose": "Python 3.13, source (to compile it for any system)",
+      "file": "Python-3.13.17.tgz",
+      "url": "https://www.python.org/ftp/python/3.13.17/Python-3.13.17.tgz",
+      "sha256": "9cb057caa588f122577a5054a22531cd9c23ab6706f1a19bc95a55380a895177"
+    },
+    {
+      "purpose": "Node.js for Linux, for build-web.sh",
+      "file": "node-v22.23.5-linux-x64.tar.xz",
+      "url": "https://nodejs.org/dist/v22.23.5/node-v22.23.5-linux-x64.tar.xz",
+      "sha256": null
+    },
+    {
+      "purpose": "Inno Setup 6, for the Windows installer",
+      "file": "innosetup-6.7.4.exe",
+      "url": "https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe",
+      "sha256": "a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c"
+    },
+    {
+      "purpose": "appimagetool, for the AppImage",
+      "file": "appimagetool-x86_64.AppImage",
+      "url": "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage",
+      "sha256": null
+    },
+    {
+      "purpose": "AppImage runtime (appimagetool downloads it otherwise; option --runtime-file)",
+      "file": "runtime-x86_64",
+      "url": "https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64",
+      "sha256": null
+    }
+  ]
+}

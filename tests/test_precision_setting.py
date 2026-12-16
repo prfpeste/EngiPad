@@ -310,3 +310,72 @@ class TestUnitFontSizeFieldRoundTrip:
         assert "font-size: 20px; --unit-scale: 75%;" in html
         assert 'value="1"' in html
 
+
+
+# ---------------------------------------------------------------------
+# Line spacing of the editor (27.11.2026, version 1.1.7): percent of the
+# original line-height 1.8; only the input side, no influence on results.
+# ---------------------------------------------------------------------
+class TestParseLineSpacingPct:
+    """The default is the constant DEFAULT_LINE_SPACING (changeable by the
+    user), so the tests read it instead of a fixed number."""
+
+    def test_default_and_line_height(self):
+        from core import request_options as options
+
+        default = int(options.DEFAULT_LINE_SPACING)
+        assert options.LINE_SPACING_MIN_PCT <= default <= options.LINE_SPACING_MAX_PCT
+        assert options.parse_line_spacing_pct(options.DEFAULT_LINE_SPACING) == default
+        assert options.editor_line_height(150) == "2.7"
+        assert options.editor_line_height(100) == "1.8"
+
+    @pytest.mark.parametrize("bad_value", ["", "abc", "-5", "0", None, "nan", "inf"])
+    def test_invalid_falls_back_to_default(self, bad_value):
+        from core import request_options as options
+
+        assert options.parse_line_spacing_pct(bad_value) == int(options.DEFAULT_LINE_SPACING)
+
+    @pytest.mark.parametrize("raw, expected", [("10", 80), ("9999", 250), ("120.4", 120)])
+    def test_clamped_and_rounded(self, raw, expected):
+        from core import request_options as options
+
+        assert options.parse_line_spacing_pct(raw) == expected
+
+
+def _default_line_height():
+    from core import request_options as options
+
+    return options.editor_line_height(int(options.DEFAULT_LINE_SPACING))
+
+
+class TestLineSpacingFieldRoundTrip:
+    @pytest.fixture
+    def client(self):
+        from app import create_app
+
+        app = create_app()
+        app.config["TESTING"] = True
+        return app.test_client()
+
+    def test_first_page_uses_the_default(self, client):
+        from core import request_options as options
+
+        html = client.get("/").get_data(as_text=True)
+        assert f"--editor-line-height: {_default_line_height()};" in html
+        field = html.split('id="linespacing-input"')[1][:120]
+        assert f'value="{options.DEFAULT_LINE_SPACING}"' in field
+
+    def test_posted_value_comes_back(self, client):
+        html = client.post("/", data={"code": "a = 1\n", "line_spacing": "120"}).get_data(as_text=True)
+        assert 'value="120"' in html.split('id="linespacing-input"')[1][:120]
+        assert "--editor-line-height: 2.16;" in html
+
+    def test_invalid_value_stays_in_the_field_but_falls_back(self, client):
+        html = client.post("/", data={"code": "a = 1\n", "line_spacing": "abc"}).get_data(as_text=True)
+        assert 'value="abc"' in html.split('id="linespacing-input"')[1][:120]
+        assert f"--editor-line-height: {_default_line_height()};" in html
+
+    def test_only_the_editor_is_affected(self, client):
+        html = client.post("/", data={"code": "a = 1\n", "line_spacing": "200"}).get_data(as_text=True)
+        assert html.count("--editor-line-height") == 1
+        assert 'id="calc-form" class="editor-wrap" style="font-size: 14px; --editor-line-height: 3.6;"' in html

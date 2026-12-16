@@ -53,6 +53,26 @@ class TestCreateServer:
         finally:
             server.server_close()
 
+    def test_skips_a_port_that_is_taken_but_does_not_answer(self, busy):
+        # bound, but nobody listens: the check does not see it, only bind()
+        # fails -- and Werkzeug then calls sys.exit(1)
+        taken = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        taken.bind(("127.0.0.1", 0))
+        busy.append(taken)
+        start = taken.getsockname()[1]
+        server = run.create_server(start, tries=10)
+        try:
+            assert start < server.server_port < start + 10
+        finally:
+            server.server_close()
+
+    def test_error_when_the_only_port_is_taken_but_does_not_answer(self, busy):
+        taken = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        taken.bind(("127.0.0.1", 0))
+        busy.append(taken)
+        with pytest.raises(RuntimeError, match="free port"):
+            run.create_server(taken.getsockname()[1], tries=1)
+
     def test_skips_several_busy_ports(self, busy):
         first = _listen()
         busy.append(first)

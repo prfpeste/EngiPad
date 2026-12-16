@@ -8,6 +8,7 @@
  },
  "binaryen": {
   "version": "132.0.0",
+  "sha256": "6543555fb29bb92548f325c7dc18e9ab7dbb1215edda25993d1e3f71d85b8618",
   "folder": "node_modules/binaryen",
   "get": "npm install --prefix <cache folder> binaryen@132.0.0"
  },

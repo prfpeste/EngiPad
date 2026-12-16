@@ -32,7 +32,7 @@ class TestWithoutCoolProp:
         monkeypatch.setitem(sys.modules, "CoolProp.CoolProp", None)
         out = last("a = 2 + 3\nr = prop(ρ, T, 20'degC, p, 1'bar, Water)\n")
         assert "need the package CoolProp, which is not installed" in out
-        assert "coolprop==6.8.0" in out
+        assert "coolprop==7.2.0" in out
         assert "not installed" in last("haprop(h, T, 25'degC, p, 1'bar, φ, 0.6)\n")
         assert last("a = 2 + 3\n") == "a = 2 + 3 = 5"
 
