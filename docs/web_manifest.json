@@ -1,6 +1,6 @@
 {
- "engipad": "1.1.7",
- "built": "2026-11-27 14:04",
+ "engipad": "1.2.0",
+ "built": "2026-12-16 09:32",
  "pyodide": "314.0.8",
  "python": "3.14.2",
  "pylib_path": "/lib/engipad/pylib.zip",
@@ -64,10 +64,10 @@
  },
  "sizes": {
   "pyodide": 13533516,
-  "pylib": 13274494,
-  "snapshot": 17145789,
+  "pylib": 13314158,
+  "snapshot": 17109664,
   "snapshot_in_memory": 65405056,
   "wheels": 17183451,
-  "static": 2424381
+  "static": 2436247
  }
 }

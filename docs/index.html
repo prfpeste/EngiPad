@@ -34,6 +34,9 @@
                  textasciicircum: '$\\unicode{x5E}$',
                  textasciitilde: '$\\unicode{x7E}$'}
       },
+      // MathJax 3 only knows "mathjax_ignore" by itself: without this line
+      // "$...$" in a comment would be typeset, and #print-sheets too early.
+      options: {ignoreHtmlClass: 'mathjax_ignore|tex2jax_ignore'},
       chtml: {
         displayAlign: 'left',
         displayIndent: '0em'
@@ -48,7 +51,7 @@
 
   <link rel="stylesheet" href="static/vendor/fonts/fonts.css">
 
-  <link rel="stylesheet" href="static/main.css?v=13">
+  <link rel="stylesheet" href="static/main.css?v=14">
 </head>
 <body>
   
@@ -218,7 +221,8 @@
             <div class="dropdown-panel" data-panel>
               <p class="panel-title">Plot</p>
               <div class="chip-grid">
-                <button type="button" onclick="insertSnippet('plot( , x, -5, 5)', 12);">2D plot</button>
+                <button type="button" onclick="insertSnippet('plot( , x, -5, 5)', 12);">2D plot f(x)</button>
+                <button type="button" onclick="insertSnippet('plot_xy(vec( ), vec( ))', 11);" title="Points of two vectors, e.g. a state diagram">2D plot x,y</button>
               </div>
             </div>
           </div>
@@ -348,7 +352,7 @@
             <div class="dropdown-panel" data-panel>
               <p class="panel-title">EngiPad</p>
               <dl class="info-list">
-                <dt>Version</dt><dd>1.1.7</dd>
+                <dt>Version</dt><dd>1.2.0</dd>
                 <dt>Author</dt><dd>Prof. Dr. Peter Stein</dd>
                 <dt>Built with</dt><dd>Python (Pyodide), SymPy</dd>
                 <dt>Coding</dt><dd>Claude (Anthropic)</dd>
@@ -387,6 +391,6 @@
   <script>window.ENGIPAD_IMAGES = {"defaultAlignment": "center", "defaultDisplayWidth": 500, "hardTotalBytes": 3145728, "maxImages": 10, "maxPixelHeight": 4000, "maxPixelWidth": 1200, "maxPixels": 3000000, "nameMaxLength": 40, "perImageDivisor": 5};</script>
   <script src="static/pictures.js?v=1"></script>
   <script src="static/web/web_shell.js?v=4"></script>
-  <script src="static/editor.js?v=10"></script>
+  <script src="static/editor.js?v=11"></script>
 </body>
 </html>
