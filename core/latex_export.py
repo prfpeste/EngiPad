@@ -3,10 +3,14 @@ results structure produced by core.engine.evaluate_code().
 
 Deliberately NO separate rendering logic: results already contains a
 finished LaTeX string per line (the same one shown in the browser via
-MathJax's "$$ ... $$" -- see templates/index.html). The export just
-wraps these strings in "\\[ ... \\]" (display math) instead of
-generating them again -- this guarantees the web view and the export
-stay consistent.
+MathJax -- see templates/base.html). The export just wraps these strings
+in \\engiformula{...} instead of generating them again -- this guarantees
+the web view and the export stay consistent.
+
+A line with text or with several formulas ("parts", core/formatter.py)
+becomes a paragraph that wraps, like in the browser. A single formula
+wider than the text is scaled down to the text width; only LaTeX knows
+the width, hence the macros in the preamble instead of "\\[ ... \\]".
 
 Known, deliberately unaddressed limitation: plots are embedded via
 \\includegraphics, but only when the document is delivered as a ZIP
@@ -20,6 +24,7 @@ from __future__ import annotations
 
 import base64
 import re
+import unicodedata
 
 from core.images import (
     ALIGNMENTS,
@@ -27,7 +32,7 @@ from core.images import (
     PX_PER_INCH,
     png_size,
 )
-from core.formatter import error_to_latex
+from core.formatter import text_block
 from mathlib.units import make_safe_text_latex
 
 _PREAMBLE = r"""\documentclass[11pt]{article}
@@ -39,6 +44,22 @@ _PREAMBLE = r"""\documentclass[11pt]{article}
 \usepackage{graphicx}
 
 \setlength{\parindent}{0pt}
+
+% \engiformula{...}: one formula on a line of its own, \engiline{...}: a
+% paragraph of text and formulas (\engiinline{...}) that can wrap. A formula
+% wider than the text is scaled down to the text width.
+\newsavebox{\engibox}
+\newcommand{\engiinline}[1]{%
+  \sbox{\engibox}{$\displaystyle #1$}%
+  \ifdim\wd\engibox>0.98\linewidth   % leaves room for a comma behind it
+    \resizebox{0.98\linewidth}{!}{\usebox{\engibox}}%
+  \else
+    \usebox{\engibox}%
+  \fi
+}
+\newcommand{\engiskip}{\par\addvspace{0.8em}}
+\newcommand{\engiformula}[1]{\engiskip\noindent\engiinline{#1}\engiskip}
+\newcommand{\engiline}[1]{\engiskip{\raggedright\noindent #1\par}\engiskip}
 
 % Units are emitted as \engiunit{...} (mathlib/units.py::wrap_unit_latex()).
 % Size = the "Unit font size" setting of the GUI (see _engiunit_definition()).
@@ -157,6 +178,102 @@ def _picture_to_latex(item: dict, pictures: dict, images: list) -> str:
     )
 
 
+def formula_to_latex(content: str) -> str:
+    """One formula on a line of its own."""
+    return rf"\engiformula{{{content}}}"
+
+
+# pdflatex joins these pairs to another character ('' -> one quotation
+# mark, -- -> a dash, << -> a guillemet, ...).
+_JOINED_PAIR_RE = re.compile(r"(?<=-)(?=-)|(?<=')(?=')|(?<=`)(?=`)|(?<=,)(?=,)"
+                             r"|(?<=<)(?=<)|(?<=>)(?=>)|(?<=[?!])(?=`)")
+
+
+def escape_text(text: str) -> str:
+    """Text of a paragraph, every character as typed. (Only for the .tex
+    file: MathJax, which gets make_safe_text_latex(), joins nothing.)"""
+    return "{}".join(make_safe_text_latex(piece) for piece in _JOINED_PAIR_RE.split(text))
+
+
+def _plain_text_to_latex(text: str) -> str:
+    """Text of a paragraph; several spaces keep their width."""
+    pieces = re.split(r"( {2,})", text)
+    return "".join(
+        " " + r"\ " * (len(piece) - 1) if index % 2 else escape_text(piece)
+        for index, piece in enumerate(pieces)
+    )
+
+
+_GAPS = {"": "", "space": " ", "wide": r"\hspace{1em}"}
+
+
+def _line_to_latex(parts: list) -> str:
+    """The paragraph of a line with text or with several formulas."""
+    out = []
+    for part in parts:
+        out.append(_GAPS[part["gap"]])
+        if "math" in part:
+            out.append(rf"\engiinline{{{part['math']}}}" + escape_text(part["tail"]))
+        else:
+            text = _plain_text_to_latex(part["text"])
+            out.append(rf"\textbf{{{text}}}" if part["bold"] else text)
+    return rf"\engiline{{{''.join(out)}}}"
+
+
+# Characters beyond the ones pdflatex (inputenc + T1) sets by itself.
+_GREEK = {
+    "α": "alpha", "β": "beta", "γ": "gamma", "δ": "delta", "ε": "varepsilon", "ζ": "zeta", "η": "eta",
+    "θ": "theta", "ι": "iota", "κ": "kappa", "λ": "lambda", "μ": "mu", "ν": "nu", "ξ": "xi", "π": "pi",
+    "ρ": "rho", "σ": "sigma", "τ": "tau", "υ": "upsilon", "φ": "varphi", "χ": "chi", "ψ": "psi",
+    "ω": "omega", "Γ": "Gamma", "Δ": "Delta", "Θ": "Theta", "Λ": "Lambda", "Ξ": "Xi", "Π": "Pi",
+    "Σ": "Sigma", "Υ": "Upsilon", "Φ": "Phi", "Ψ": "Psi", "Ω": "Omega", "ϑ": "vartheta", "ϕ": "phi",
+}
+_SYMBOLS = {
+    "≤": r"\leq", "≥": r"\geq", "≠": r"\neq", "≈": r"\approx", "·": r"\cdot", "×": r"\times",
+    "−": "-", "→": r"\rightarrow", "√": r"\surd", "∞": r"\infty", "±": r"\pm", "²": "^2",
+    "³": "^3", "°": r"^\circ", "µ": r"\mu", "∑": r"\sum", "∫": r"\int", "∂": r"\partial",
+    "∅": r"\varnothing", "⌀": r"\varnothing", "✓": r"\checkmark",
+}
+_DECLARED_CHARACTERS = {
+    **{char: rf"\ensuremath{{\{name}}}" for char, name in _GREEK.items()},
+    **{char: rf"\ensuremath{{{latex}}}" for char, latex in _SYMBOLS.items()},
+    "\u2009": r"\,",
+    "\u202f": r"\,",
+}
+# Ready-made in T1 (tested with pdflatex): Latin letters up to U+017F
+# except these, and the usual typographic characters.
+_NOT_IN_T1 = set("ĦħĸĿŀŉŦŧſ")
+_TYPOGRAPHIC = set("‐‑‒–—―‘’‚“”„†‡•…‰‹›€™←↑↓")
+
+
+def _supported(char: str) -> bool:
+    if char in _DECLARED_CHARACTERS or char in _TYPOGRAPHIC:
+        return True
+    code = ord(char)
+    return char in "\n\t" or 0x20 <= code < 0x7F or (0xA0 <= code < 0x180 and char not in _NOT_IN_T1)
+
+
+def with_supported_characters(tex: str) -> str:
+    """Makes sure that no character can stop pdflatex: Greek letters and
+    common symbols are declared in the preamble (only the ones that are
+    used), an unknown letter loses its accent, anything else unknown
+    becomes "?". Can be applied again after text was added."""
+    characters = []
+    for char in unicodedata.normalize("NFC", tex):
+        if not _supported(char):
+            base = unicodedata.normalize("NFKD", char)[0]
+            char = base if base != char and base.isalnum() and _supported(base) else "?"
+        characters.append(char)
+    tex = "".join(characters)
+
+    declarations = []
+    for char in sorted(set(tex) & set(_DECLARED_CHARACTERS)):
+        head = rf"\DeclareUnicodeCharacter{{{ord(char):04X}}}"
+        if head not in tex:
+            declarations.append(f"{head}{{{_DECLARED_CHARACTERS[char]}}}\n")
+    return tex.replace("\\begin{document}", "".join(declarations) + "\\begin{document}", 1)
+
+
 def _results_to_latex(
     results, images: list, plot_counter: int, pictures: dict | None = None
 ) -> tuple[str, int]:
@@ -172,7 +289,8 @@ def _results_to_latex(
             item_type = item.get("type")
 
             if item_type == "latex":
-                block_parts.append(rf"\[ {item['content']} \]")
+                parts = item.get("parts")
+                block_parts.append(_line_to_latex(parts) if parts else formula_to_latex(item["content"]))
 
             elif item_type == "plot":
                 plot_counter += 1
@@ -189,7 +307,7 @@ def _results_to_latex(
                 try:
                     block_parts.append(_picture_to_latex(item, pictures or {}, images))
                 except ValueError as exc:
-                    block_parts.append(rf"\[ {error_to_latex('Picture error', exc)} \]")
+                    block_parts.append(_line_to_latex(text_block(f"Picture error -- {exc}")[0]["parts"]))
 
             elif item_type == "spacer":
                 block_parts.append(r"\vspace{0.8em}")
@@ -263,4 +381,4 @@ def build_latex_document(
         .replace(r"\begin{document}", f"% {title}\n\\begin{{document}}")
     ) + body + _CLOSING
 
-    return tex, images
+    return with_supported_characters(tex), images

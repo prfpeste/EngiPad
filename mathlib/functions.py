@@ -11,6 +11,7 @@ from mathlib.units import (
     convert_to_cached,
     has_only_units_and_numbers,
     require_comparable,
+    require_dimensionless,
     split_magnitude_unit,
     strip_units_for_plot,
     substitute_symbols,
@@ -165,61 +166,211 @@ def _nsolve(*args):
             )
         plain_equations.append(equation)
 
+    used = set().union(*(equation.free_symbols for equation in plain_equations))
+    for unknown in unknown_list:
+        if unknown not in used:
+            raise ValueError(f"nsolve: the unknown {unknown} does not occur in the equation.")
+
     if is_system:
-        solution = sp.nsolve(plain_equations, unknown_list, magnitudes, modules=_nsolve_modules())
+        solution = _find_root(plain_equations, unknown_list, magnitudes)
         return sp.Matrix([value * unit for value, unit in zip(solution, units)])
 
-    return _solve_one(plain_equations[0], unknown_list[0], magnitudes[0]) * units[0]
+    return _find_root(plain_equations, unknown_list, magnitudes)[0] * units[0]
 
 
-def _secant_start(start):
-    """Two start points close together for the one-dimensional solver.
+_NO_ROOT = "nsolve: no solution found from this start value. Try another start value."
+_BAD_START = (
+    "nsolve: the equation has no value at the start value "
+    "(e.g. a division by zero). Try another start value."
+)
+_DEPENDENT = (
+    "nsolve: no unique solution; the equations are not independent of each other."
+)
 
-    With one start value mpmath's secant method takes x0 + 0.25 as its
-    second point -- a FIXED step in SI base units. For an unknown that is
-    small in SI (5 cm = 0.05 m, 1 mV, 1 uF) that step lands far away, often
-    where the function is flat, and the solver does not converge. A second
-    point 0.1 % next to x0 keeps the step in the scale of the start value.
-    At x0 = 0 there is no scale to go by, so the default stays.
-    """
-    try:
-        value = float(start)
-    except (TypeError, ValueError):
-        return start
-    if value == 0:
-        return start
-    return (start, start * (1 + sp.Float("1e-3")))
+# A solution counts if a further Newton step would change no unknown by
+# more than this fraction of its value.
+_ROOT_REL_TOL = 1e-6
+_ROOT_ROUNDS = 4
+_ROOT_MAX_STEPS = 60
 
 
-def _solve_one(equation, unknown, start):
-    start = _secant_start(start)
-    try:
-        return sp.nsolve(equation, unknown, start, modules=_nsolve_modules())
-    except ValueError as exc:
-        if not equation.has(*_plain_number_functions()):
-            raise
-        first_error = exc
+class _NoValue(Exception):
+    """An equation cannot be evaluated at a point."""
 
-    # A fluid property is only accurate to about 12 digits. mpmath's
-    # final check wants the residual below 1e-15 ABSOLUTE, which a
-    # pressure in Pa can never reach. Solve again without that check
-    # and judge the residual relative to the size of the terms.
-    try:
-        root = sp.nsolve(equation, unknown, start, modules=_nsolve_modules(), verify=False)
-        residual = abs(sp.N(equation.subs(unknown, root)))
-        scale = max(
-            (abs(sp.N(term.subs(unknown, root))) for term in sp.Add.make_args(equation)),
-            default=sp.Integer(1),
+
+class _DependentEquations(Exception):
+    """The equations do not determine the unknowns."""
+
+
+def _magnitude_of(value):
+    """|value| if it is a finite number other than 0, else None."""
+    size = abs(value)
+    return size if mpmath.isfinite(size) and size != 0 else None
+
+
+class _EquationSystem:
+    """Equations (plain numbers, "= 0") compiled for mpmath.
+
+    Only for _nsolve(), which has called reject_unknown_functions() on
+    everything the user typed: lambdify() turns names into code."""
+
+    def __init__(self, equations, unknowns):
+        modules = _nsolve_modules()
+        self.count = len(equations)
+        self._terms = [
+            [sp.lambdify(unknowns, term, modules) for term in sp.Add.make_args(equation)]
+            for equation in equations
+        ]
+
+    def values(self, point):
+        """[(value, size of the largest term)] of every equation."""
+        result = []
+        for terms in self._terms:
+            try:
+                numbers = [mpmath.mpmathify(term(*point)) for term in terms]
+            except (ZeroDivisionError, OverflowError) as exc:
+                raise _NoValue from exc
+            total = mpmath.fsum(numbers)
+            if not mpmath.isfinite(total):
+                raise _NoValue
+            sizes = [size for size in map(_magnitude_of, numbers) if size]
+            result.append((total, max(sizes) if sizes else mpmath.mpf(1)))
+        return result
+
+    def newton_step(self, point, scales):
+        """Largest relative change of an unknown in a further Newton
+        step: the measure for how exact a solution is. The remainder
+        itself says nothing -- in SI units 100 mm^4 is 1e-10 m^4, so it
+        is "small" far away from the solution."""
+        base = self.values(point)
+        if all(value == 0 for value, _size in base):
+            return 0
+        for terms, (value, size) in zip(self._terms, base):
+            # The terms have to cancel. (A single term, (x - 1)^2, has
+            # nothing to cancel with; there only the step counts.)
+            if len(terms) > 1 and abs(value) > _ROOT_REL_TOL * size:
+                return mpmath.inf
+        slopes = mpmath.matrix(self.count, self.count)
+        rest = mpmath.matrix(self.count, 1)
+        for row, (value, size) in enumerate(base):
+            rest[row] = value / size
+        widths = [abs(x) or scale for x, scale in zip(point, scales)]
+        for column, width in enumerate(widths):
+            shifted = list(point)
+            shifted[column] += width * mpmath.mpf("1e-6")
+            for row, (value, _size) in enumerate(self.values(shifted)):
+                slopes[row, column] = (value - base[row][0]) / base[row][1] / mpmath.mpf("1e-6")
+        try:
+            step = mpmath.lu_solve(slopes, rest)
+        except ZeroDivisionError as exc:
+            raise _DependentEquations from exc
+        # step is relative to the width; an unknown that is (nearly) 0 is
+        # judged by the size of its start value
+        return max(
+            abs(step[k]) * widths[k] / max(abs(point[k]), scales[k] * mpmath.mpf("1e-9"))
+            for k in range(self.count)
         )
-        if residual.is_number and residual <= 1e-9 * max(scale, 1e-300):
-            return root
-    except Exception:
-        pass
-    raise first_error
+
+
+def _search_root(system, start, scales):
+    """mpmath's solver (secant method, Newton for systems) from `start`,
+    with every unknown and every equation scaled to the size 1."""
+    sizes = [_magnitude_of(x) or scale for x, scale in zip(start, scales)]
+    equation_sizes = [size for _value, size in system.values(start)]
+
+    def scaled(*numbers):
+        values = system.values([x * size for x, size in zip(numbers, sizes)])
+        result = [value / size for (value, _), size in zip(values, equation_sizes)]
+        return result if system.count > 1 else result[0]
+
+    first = [x / size for x, size in zip(start, sizes)]
+    if system.count == 1:
+        # With one start value mpmath takes x0 + 0.25 as the second point
+        # of the secant, which is far away for many functions. A point
+        # 0.1 % next to it stays close; at 0 there is no scale to go by.
+        first = (first[0], first[0] * mpmath.mpf("1.001")) if first[0] else first[0]
+    try:
+        root = mpmath.findroot(scaled, first, verify=False, maxsteps=_ROOT_MAX_STEPS)
+    except ZeroDivisionError as exc:
+        # no slope: the matrix of the Newton step is singular
+        raise _DependentEquations from exc
+    root = list(root) if system.count > 1 else [root]
+    return [x * size for x, size in zip(root, sizes)]
+
+
+def _without_rounding_noise(root):
+    """A search that passes sqrt() or ln() of a negative number comes back
+    from the complex numbers with a rest like 1e-30*i."""
+    if mpmath.im(root) != 0 and abs(mpmath.im(root)) <= 1e-9 * abs(root):
+        return mpmath.re(root)
+    return root
+
+
+def _find_root(equations, unknowns, starts):
+    """The solution near the start values, or a ValueError that says why
+    there is none. Never an unchecked number: sp.nsolve() accepts every
+    point where the remainder is below 1e-9 ABSOLUTE, which small SI
+    values (mm^4, um^2) reach anywhere, and refuses correct solutions of
+    equations with large numbers."""
+    start = [mpmath.mpmathify(sp.N(value)) for value in starts]
+    scales = [_magnitude_of(x) or mpmath.mpf(1) for x in start]
+    original = _EquationSystem(equations, unknowns)
+
+    candidates = [original]
+    if len(equations) == 1:
+        # Without fractions first (as sp.nsolve does): 1/x = 0.5 is a
+        # straight line then. Checked with the original equation below.
+        numerator = equations[0].as_numer_denom()[0]
+        if numerator != equations[0]:
+            candidates.insert(0, _EquationSystem([numerator], unknowns))
+
+    problem = _NO_ROOT
+    for system in candidates:
+        try:
+            system.values(start)
+        except _NoValue:
+            problem = _BAD_START
+            continue
+        problem = _NO_ROOT
+        point = start
+        try:
+            for _ in range(_ROOT_ROUNDS):
+                # again from the point reached, with the scales found there
+                point = _search_root(system, point, scales)
+                if original.newton_step(point, scales) <= _ROOT_REL_TOL:
+                    return [sp.sympify(_without_rounding_noise(x)) for x in point]
+        except _DependentEquations:
+            if len(equations) > 1:
+                problem = _DEPENDENT
+        except _NoValue:
+            pass
+        except ValueError as exc:
+            # a message of prop()/haprop(); mpmath's own one is no help
+            if "findroot" not in str(exc) and "Could not find root" not in str(exc):
+                problem = f"nsolve: {exc}"
+    raise ValueError(problem)
 
 
 def _log_base_10(x, b=10, evaluate=None):
     return sp.log(x, b)
+
+
+def _root(x, y=None):
+    """root(x, y): the y-th root of x, x^(1/y) (principal root, like
+    SymPy: root(-8, 3) is 1 + 1.732i). x may carry a unit
+    (root(8'm^3, 3) = 2 m); y must be a plain number, not 0. A decimal
+    y is taken as written (2.5 -> 5/2), so the unit gets an exact
+    exponent (meter**1.0 is a different unit than meter)."""
+    if y is None:
+        raise ValueError("root(x, y) needs two arguments: root(8, 3) is the cube root of 8.")
+    if isinstance(x, sp.MatrixBase) or isinstance(y, sp.MatrixBase):
+        raise ValueError("root(x, y) takes single values, not vectors or matrices.")
+    y = require_dimensionless(y, "The root index y of root(x, y)")
+    if y == 0:
+        raise ValueError("root(x, y) is not defined for y = 0.")
+    if isinstance(y, sp.Float):
+        y = sp.Rational(str(y))
+    return sp.root(x, y)
 
 
 def _vec(*args):
@@ -610,6 +761,8 @@ COMMON_EVAL_FUNCTIONS = {
     "ln": sp.log,
     "log": _log_base_10,
     "sqrt": sp.sqrt,
+    # n-th root, root(x, y) = x^(1/y), principal value
+    "root": _root,
     # Error function (transient heat conduction in a semi-infinite
     # body) and Bessel functions (fins, cylinders): J_n, Y_n and the
     # modified I_n, K_n, written besselj(n, x) etc.
@@ -675,7 +828,7 @@ DIMENSIONLESS_ARGUMENT_FUNCTIONS = frozenset({
 # Names that are handled by the bridge itself (mathlib/sympy_bridge.py)
 # or by core/engine.py and therefore are not in the tables above, but
 # are just as reserved as the built-in functions.
-RESERVED_FUNCTION_NAMES = frozenset({"if", "plot", "picture", "prop", "haprop", "assume"})
+RESERVED_FUNCTION_NAMES = frozenset({"if", "plot", "plot_xy", "picture", "prop", "haprop", "assume"})
 
 # Functions whose arguments may carry a unit but must all have the same
 # dimension (a ratio of them is formed internally).

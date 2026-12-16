@@ -4,10 +4,9 @@ import sympy as sp
 
 from core.context import EvaluationContext, split_top_level
 from core.formatter import (
-    error_to_latex,
     format_computation_result,
-    text_to_latex,
     merge_latex_items,
+    render_error_item,
     render_plain_text_item,
 )
 from core.images import parse_picture_call
@@ -26,6 +25,15 @@ def _create_plot(*args, **kwargs):
     return create_plot(*args, **kwargs)
 
 
+def _create_state_plot(**options):
+    """mathlib.state_plot.create_state_plot(), imported when needed, for
+    the same reason."""
+    from mathlib.state_plot import AxisData, create_state_plot
+
+    axes = {name: AxisData(**options.pop(name)) for name in ("x", "y")}
+    return create_state_plot(**axes, **options)
+
+
 sp.init_printing()
 
 # The first page starts with an empty sheet (no example; since 18.11.2026).
@@ -37,12 +45,15 @@ DEFAULT_INPUT = ""
 # with an open bracket is NOT continued into such a line, so a forgotten
 # ")" stays an error of its own line instead of swallowing the lines
 # below it.
+# "log=y, closed=yes)" in a line of its own continues a plot_xy(...).
+_PLOT_XY_OPTION_RE = re.compile(r"^\s*(?:log|closed|labels)\s*=")
+
 _NEW_STATEMENT_RE = re.compile(
     r"""^\s*(?:
         [^\W\d]\w*(?:_\{[^}]*\})?\s*
             (?:\([^()]*\)\s*)?(?::=|=)           # assignment / f(x) = ...
       | ["'\#]                                    # text line / comment
-      | (?:plot|picture)\s*\(
+      | (?:plot|plot_xy|picture)\s*\(
     )""",
     re.VERBOSE,
 )
@@ -106,7 +117,8 @@ def join_continued_lines(user_input: str) -> list[tuple[int, str]]:
         while _continues(text):
             explicit = text.rstrip().endswith("\\")
             at_end = i >= len(lines) or not lines[i].strip()
-            if at_end or (not explicit and _NEW_STATEMENT_RE.match(lines[i])):
+            is_option = not at_end and text.lstrip().startswith("plot_xy(") and _PLOT_XY_OPTION_RE.match(lines[i])
+            if at_end or (not explicit and not is_option and _NEW_STATEMENT_RE.match(lines[i])):
                 if explicit:
                     text = text.rstrip()[:-1]  # dangling "\", nothing follows
                 break
@@ -130,11 +142,16 @@ def _split_result_only(stripped: str) -> tuple[bool, str]:
     return False, stripped
 
 
-def evaluate_code(user_input: str, rel_tol: float = 1e-4, image_names=None):
-    return evaluate_lines(user_input, rel_tol, EvaluationContext(), image_names)
+# "name(" at the start of a statement, for line_handlers
+_HANDLER_CALL_RE = re.compile(r"^([^\W\d]\w*)\(")
 
 
-def evaluate_lines(user_input: str, rel_tol: float, ctx: EvaluationContext, image_names=None):
+def evaluate_code(user_input: str, rel_tol: float = 1e-4, image_names=None, line_handlers=None):
+    return evaluate_lines(user_input, rel_tol, EvaluationContext(), image_names, line_handlers)
+
+
+def evaluate_lines(user_input: str, rel_tol: float, ctx: EvaluationContext, image_names=None,
+                   line_handlers=None):
     """Evaluates the lines of ONE sheet with the given context (the
     workbook evaluation in core/workbook.py passes a context that can
     resolve references to other sheets).
@@ -142,7 +159,18 @@ def evaluate_lines(user_input: str, rel_tol: float, ctx: EvaluationContext, imag
     image_names: names of the images that are loaded (for picture(...)
     lines). None = unknown, then picture() lines are not checked against
     a list (the image data never travels with the calculation, see
-    core/images.py)."""
+    core/images.py).
+
+    line_handlers: optional {name: handler} for additional kinds of
+    statements, like plot(...) and picture(...) here. A statement
+    "name(...)" with a registered name is passed to
+    handler(statement, line_no, ctx), which returns one result item (a
+    dict like {"type": ..., ...}) or a list of them; an exception becomes
+    the usual "Error in line n". plot and picture cannot be replaced.
+    None (the default): no additional statements -- the names stay what
+    they are (unknown functions). Passed explicitly, not registered
+    globally: every calculation of the server runs in a process of its
+    own (core/safe_runner.py), where a registration would be lost."""
     results = []
 
     for line_no, raw_line in join_continued_lines(user_input):
@@ -178,10 +206,17 @@ def evaluate_lines(user_input: str, rel_tol: float, ctx: EvaluationContext, imag
                         )
                     block_items.append({"type": "image", **spec})
                 except Exception as exc:
+                    block_items.append(render_error_item(f"Error in line {line_no}: {stripped}", exc))
+                continue
+
+            if stripped.startswith("plot_xy("):
+                try:
                     block_items.append({
-                        "type": "latex",
-                        "content": error_to_latex(f"Error in line {line_no}: {stripped}", exc),
+                        "type": "plot",
+                        "src": _create_state_plot(**ctx.parse_plot_xy_call(stripped)),
                     })
+                except Exception as exc:
+                    block_items.append(render_error_item(f"Error in line {line_no}: {stripped}", exc))
                 continue
 
             if stripped.startswith("plot(") and stripped.endswith(")"):
@@ -218,11 +253,19 @@ def evaluate_lines(user_input: str, rel_tol: float, ctx: EvaluationContext, imag
                         ),
                     })
                 except Exception as exc:
-                    block_items.append({
-                        "type": "latex",
-                        "content": text_to_latex(f'Error while plotting: {exc}'),
-                    })
+                    block_items.append(render_plain_text_item(f'Error while plotting: {exc}'))
                 continue
+
+            if line_handlers and stripped.endswith(")"):
+                call = _HANDLER_CALL_RE.match(stripped)
+                handler = line_handlers.get(call.group(1)) if call else None
+                if handler is not None:
+                    try:
+                        produced = handler(stripped, line_no, ctx)
+                        block_items.extend(produced if isinstance(produced, list) else [produced])
+                    except Exception as exc:
+                        block_items.append(render_error_item(f"Error in line {line_no}: {stripped}", exc))
+                    continue
 
             try:
                 symbolic_only = False
@@ -264,10 +307,7 @@ def evaluate_lines(user_input: str, rel_tol: float, ctx: EvaluationContext, imag
                     )
                 )
             except Exception as exc:
-                block_items.append({
-                    "type": "latex",
-                    "content": error_to_latex(f"Error in line {line_no}: {stripped}", exc),
-                })
+                block_items.append(render_error_item(f"Error in line {line_no}: {stripped}", exc))
 
         if block_items:
             results.append(merge_latex_items(block_items))

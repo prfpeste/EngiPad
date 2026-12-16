@@ -4,7 +4,7 @@ from dataclasses import dataclass, field, fields
 
 import sympy as sp
 
-from mathlib.functions import NUMERIC_FUNCTIONS, RESERVED_FUNCTION_NAMES
+from mathlib.functions import NUMERIC_FUNCTIONS, RESERVED_FUNCTION_NAMES, reject_unknown_functions
 from mathlib.sympy_bridge import (
     UserFunction,
     _unit_node_to_sympy,
@@ -16,14 +16,26 @@ from mathlib.sympy_bridge import (
 from mathlib.units import (
     BASE_UNITS,
     DESIRED_UNIT_MAP,
+    UNIT_DISPLAY_OVERRIDES,
+    UNIT_VALUES,
+    J,
+    K,
+    Pa,
     bare_literal_unit_key,
+    base_magnitude,
     compare_values,
     convert_to_cached,
     is_dimensionless_number,
+    kg,
+    known_dimension,
+    m,
     normalize_identifiers,
     normalize_numeric_quantity,
+    require_comparable,
+    restore_identifiers,
     split_magnitude_unit,
     substitute_symbols,
+    unit_to_pretty_latex,
 )
 from parsing.ast_nodes import BinaryOp, Comparison, FunctionCall, Identifier, Number, Quantity
 from parsing.parser import parse
@@ -192,6 +204,32 @@ def _with_symbols_replaced(value, mapping):
             return value
         return substitute_symbols(value, mapping)
     return value
+
+
+_PLOT_XY_OPTIONS = ("log", "closed", "labels")
+_PLOT_XY_OPTION_RE = re.compile(r"^([A-Za-z_]\w*)\s*=(?!=)\s*(.*)$", re.DOTALL)
+# More points than this are measured values: no 1, 2, 3 next to them.
+_MAX_NUMBERED_POINTS = 20
+_MAX_LABEL_LENGTH = 20
+# What the axes of a state diagram can be, by dimension (J/kg is read as h).
+_STATE_QUANTITIES = {"T": K, "p": Pa, "h": J / kg, "s": J / (kg * K), "v": m**3 / kg}
+
+
+def _point_labels(text, count: int):
+    """The labels of plot_xy(): labels="1, 2, 2', 3", labels=no, or
+    1, 2, 3, ... without the option."""
+    if text is None:
+        return [str(i + 1) for i in range(count)] if count <= _MAX_NUMBERED_POINTS else None
+    if text == "no":
+        return None
+    if len(text) < 2 or text[0] != '"' or text[-1] != '"':
+        raise ValueError('labels must be a text in quotation marks, e.g. labels="1, 2, 3", or no.')
+    labels = [label.strip() for label in text[1:-1].split(",")]
+    if len(labels) != count:
+        raise ValueError(f"labels: {len(labels)} labels for {count} points.")
+    if any(len(label) > _MAX_LABEL_LENGTH for label in labels):
+        raise ValueError(f"labels: at most {_MAX_LABEL_LENGTH} characters per label.")
+    return labels
 
 
 @dataclass
@@ -493,6 +531,111 @@ class EvaluationContext:
         if len(args) < 2:
             raise ValueError("plot(f, x, [xmin, xmax]) expected.")
         return args
+
+    def parse_plot_xy_call(self, stripped: str) -> dict:
+        """The arguments of mathlib.state_plot.create_state_plot() for a
+        line "plot_xy(x, y, Fluid, log=.., closed=.., labels=..)"; x and
+        y as the fields of an AxisData, all plain numbers and texts."""
+        usage = 'plot_xy(x, y, Fluid, log=y, closed=yes, labels="1, 2, 3"): two vectors are needed.'
+        if not stripped.endswith(")"):
+            raise ValueError('Closing bracket ")" is missing.')
+        arguments = split_top_level(stripped[len("plot_xy("):-1], ",")
+        options = {}
+        while arguments and (match := _PLOT_XY_OPTION_RE.match(arguments[-1])):
+            name, value = match.group(1), match.group(2).strip()
+            if name not in _PLOT_XY_OPTIONS:
+                raise ValueError(f"Unknown option '{name}' (allowed: {', '.join(_PLOT_XY_OPTIONS)}).")
+            if name in options:
+                raise ValueError(f"Option '{name}' given twice.")
+            options[name] = value
+            arguments.pop()
+        if any(_PLOT_XY_OPTION_RE.match(argument) for argument in arguments):
+            raise ValueError("plot_xy(): options like log=y come last.")
+        if not 2 <= len(arguments) <= 3:
+            raise ValueError(usage)
+
+        x, y = (self._plot_axis(text) for text in arguments[:2])
+        count = len(x["values"])
+        if count != len(y["values"]):
+            raise ValueError(
+                f"plot_xy(): x has {count} values, y has {len(y['values'])}; they must be equally many."
+            )
+
+        fluid = None
+        if len(arguments) == 3:
+            from mathlib.fluids import check_fluid
+
+            fluid = arguments[2]
+            if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", fluid):
+                raise ValueError("plot_xy(): the third argument is the name of a fluid, e.g. Water or R134a.")
+            if not (x["quantity"] and y["quantity"]) or x["quantity"] == y["quantity"]:
+                raise ValueError(
+                    "plot_xy(): with a fluid the axes must be two of temperature, pressure, "
+                    "h (J/kg), s (J/(kg K)) and v (m^3/kg)."
+                )
+            check_fluid("plot_xy", fluid)
+
+        log = options.get("log", "")
+        if log not in ("", "x", "y", "xy", "yx"):
+            raise ValueError("log must be x, y or xy.")
+        closed = options.get("closed", "no")
+        if closed not in ("yes", "no"):
+            raise ValueError("closed must be yes or no.")
+        return {
+            "x": x, "y": y, "fluid": fluid, "closed": closed == "yes",
+            "log_x": "x" in log, "log_y": "y" in log,
+            "labels": _point_labels(options.get("labels"), count),
+        }
+
+    def _plot_axis(self, text: str) -> dict:
+        """One axis of plot_xy(): "vec(h_1, h_2) | kJ/kg"."""
+        core, desired_unit = self.parse_assignment(normalize_identifiers(text))
+        ast = parse(core)
+        if desired_unit is None:
+            desired_unit = self._typed_unit_of_matrix_literal(ast, core)
+        with self._scope():
+            value = ast_to_sympy(ast, self.var_ns, self.user_vars, mode="numeric")
+        reject_unknown_functions(value, "plot_xy()")
+        shown = restore_identifiers(core)
+        if isinstance(value, sp.MatrixBase):
+            if 1 not in value.shape:
+                raise ValueError(f"plot_xy(): {shown} is a matrix; a vector is needed, e.g. vec(1, 2, 3).")
+            items = list(value)
+        else:
+            items = [value]
+        for item in items:
+            undefined = sorted(
+                restore_identifiers(str(s)) for s in getattr(item, "free_symbols", ()) if s not in UNIT_VALUES
+            )
+            if undefined:
+                raise ValueError(f"plot_xy(): variable(s) without a value: {', '.join(undefined)}.")
+            if not isinstance(item, sp.Expr):
+                raise ValueError(f"plot_xy(): {shown} must be a vector of numbers or quantities.")
+        require_comparable("plot_xy(): the values of one axis have", items)
+        numbers = tuple(base_magnitude(item, "plot_xy(): a value") for item in items)
+
+        axis = {"values": numbers, "quantity": "", "name": ""}
+        if isinstance(ast, Identifier):
+            axis["name"] = to_latex(ast, self.known_names())
+        sample = next((item for item in items if item != 0), None)
+        dimension = None if sample is None else known_dimension(sample)
+        if dimension is not None:
+            for quantity, unit in _STATE_QUANTITIES.items():
+                if known_dimension(unit) == dimension:
+                    axis["quantity"] = quantity
+
+        if desired_unit is not None:
+            latex, unit, scale = desired_unit
+            if sample is not None:
+                require_comparable("plot_xy(): the values and the unit behind | have", [sample, unit])
+            axis["unit"] = latex
+            axis["scale"] = float(scale) * base_magnitude(unit, "plot_xy(): the unit")
+            if latex == UNIT_DISPLAY_OVERRIDES["degC"]:
+                axis["offset"] = 273.15
+        elif sample is not None:
+            unit = split_magnitude_unit(convert_to_cached(sample, BASE_UNITS))[1]
+            axis["unit"] = "" if unit == 1 else unit_to_pretty_latex(unit)
+        return axis
 
     def eval_plot_bound(self, expr: str):
         # Evaluated for real, so a bound may be a variable or a function

@@ -11,7 +11,7 @@ and never evaluates them, so a variable called "T" or "p" does not get
 in the way.
 
 CoolProp is imported only when one of the two functions is actually
-called (the import costs about 0.2 s, and every request runs in a
+called (the import costs about 0.7 s, and every request runs in a
 fresh process). Without the package everything else works and these
 functions say what is missing.
 
@@ -43,7 +43,7 @@ from mathlib.units import (
     strip_units_for_plot,
 )
 
-COOLPROP_VERSION_HINT = "coolprop==6.8.0"
+COOLPROP_VERSION_HINT = "coolprop==7.2.0"
 
 _K, _Pa, _kg, _m, _J, _W, _N, _s = (UNIT_NS[n] for n in ("K", "Pa", "kg", "m", "J", "W", "N", "s"))
 _ONE = sp.Integer(1)
@@ -287,6 +287,23 @@ def _base(unit):
     return unit if unit == 1 else convert_to_cached(unit, BASE_UNITS)
 
 
+def check_fluid(function: str, fluid: str) -> None:
+    """ValueError if CoolProp does not know the fluid."""
+    if fluid in _FLUIDS:
+        return
+    try:
+        _coolprop().PropsSI("M", fluid)
+    except ValueError as exc:
+        if str(exc).startswith("prop() and haprop() need"):
+            raise
+        raise ValueError(
+            f"{function}(): '{fluid}' is not a fluid CoolProp knows. Use the English "
+            "CoolProp names without special characters, e.g. Water, Air, "
+            "Nitrogen, CO2, Ammonia, R134a, nButane."
+        )
+    _FLUIDS.append(fluid)
+
+
 def prop(output_name: str, name1: str, value1, name2: str, value2, fluid: str):
     output = _canonical(output_name, FLUID_QUANTITIES, "prop", "quantity")
     in1 = _canonical(name1, {k: FLUID_QUANTITIES[k] for k in FLUID_INPUTS}, "prop", "input quantity")
@@ -298,18 +315,7 @@ def prop(output_name: str, name1: str, value1, name2: str, value2, fluid: str):
     number2 = _input_number("prop", name2, value2, FLUID_QUANTITIES[in2][1])
     unit = FLUID_QUANTITIES[output][1]
 
-    if fluid not in _FLUIDS:
-        try:
-            _coolprop().PropsSI("M", fluid)
-        except ValueError as exc:
-            if str(exc).startswith("prop() and haprop() need"):
-                raise
-            raise ValueError(
-                f"prop(): '{fluid}' is not a fluid CoolProp knows. Use the English "
-                "CoolProp names without special characters, e.g. Water, Air, "
-                "Nitrogen, CO2, Ammonia, R134a, nButane."
-            )
-        _FLUIDS.append(fluid)
+    check_fluid("prop", fluid)
 
     if number1.is_number and number2.is_number:
         return sp.Float(fluid_value(output, in1, float(number1), in2, float(number2), fluid)) * unit

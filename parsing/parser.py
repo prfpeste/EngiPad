@@ -84,6 +84,8 @@ from parsing.lexer import (
     SLASH,
     STAR,
     Token,
+    after,
+    quoted,
     tokenize,
 )
 
@@ -96,8 +98,9 @@ _DEFERRED_UNIT_NAMES = frozenset({"degC"})
 
 
 class Parser:
-    def __init__(self, tokens: list[Token]):
+    def __init__(self, tokens: list[Token], text: str):
         self._tokens = tokens
+        self._text = text  # for error messages
         self._pos = 0
 
     def _peek(self) -> Token:
@@ -108,14 +111,49 @@ class Parser:
         self._pos += 1
         return tok
 
-    def _expect(self, token_type: str) -> Token:
+    def _expect_closing(self, token_type: str) -> None:
+        """Consumes the ")" or "]" that has to come here."""
         tok = self._peek()
-        if tok.type != token_type:
-            raise ValueError(
-                f"Expected '{token_type}', got '{tok.type}' ({tok.value!r}) "
-                f"at position {tok.pos}."
-            )
-        return self._advance()
+        if tok.type == token_type:
+            self._advance()
+            return
+        bracket = quoted(")" if token_type == RPAREN else "]")
+        if tok.type == EOF:
+            raise ValueError(f"Closing bracket {bracket} is missing.")
+        if tok.type in (RPAREN, RBRACKET):
+            raise ValueError(f"Closing bracket {bracket} expected, not {quoted(tok.value)}, {self._after(tok)}.")
+        raise self._leftover(tok)
+
+    # --- Error messages: in the words of the user, no token names ---
+
+    def _after(self, tok: Token) -> str:
+        return after(self._text, tok.pos)
+
+    def _no_value(self, tok: Token) -> ValueError:
+        """A number, name or bracket has to come here, but doesn't."""
+        if tok.type == EOF:
+            if not self._text.strip():
+                return ValueError("There is nothing to calculate.")
+            return ValueError(f"Something is missing {self._after(tok)}.")
+        if tok.type == APOSTROPHE and tok.pos == len(self._text) - len(self._text.lstrip()):
+            return ValueError("A text needs a ' at both ends, a unit needs a number in front of the '.")
+        return ValueError(f"Unexpected {quoted(tok.value)} {self._after(tok)}.")
+
+    def _leftover(self, tok: Token) -> ValueError:
+        """The expression is complete, but something follows."""
+        if tok.type in (RPAREN, RBRACKET):
+            opening = "(" if tok.type == RPAREN else "["
+            return ValueError(f"Closing bracket {quoted(tok.value)} without an opening {quoted(opening)}.")
+        previous = self._tokens[self._pos - 1]
+        following = self._tokens[min(self._pos + 1, len(self._tokens) - 1)]
+        hint = ""
+        if tok.type == COMMA and previous.type == NUMBER and following.type == NUMBER:
+            hint = f" Decimal numbers are written with a point: {previous.value}.{following.value}"
+        elif tok.type == NUMBER and previous.type == NUMBER and tok.value.startswith("."):
+            hint = " A number has only one decimal point."
+        elif tok.type in (NUMBER, IDENT, LPAREN):
+            hint = " Is an operator such as * missing?"
+        return ValueError(f"Unexpected {quoted(tok.value)} {self._after(tok)}.{hint}")
 
     # --- Precedence levels, low (weak) to high (strong) ---
 
@@ -262,7 +300,11 @@ class Parser:
         if self._peek().type in (PLUS, MINUS):
             sign = self._advance().value
 
-        num_tok = self._expect(NUMBER)
+        num_tok = self._peek()
+        if num_tok.type != NUMBER:
+            found = "" if num_tok.type == EOF else f", not {quoted(num_tok.value)}"
+            raise ValueError(f"The exponent of a unit must be a number{found}.")
+        self._advance()
         return Number(sign + num_tok.value)
 
     def parse_unit_primary(self) -> Node:
@@ -272,23 +314,20 @@ class Parser:
             self._advance()
 
             if tok.value not in UNIT_NAME_SET or tok.value in _DEFERRED_UNIT_NAMES:
-                raise ValueError(
-                    f"Unknown or not-yet-supported unit '{tok.value}' "
-                    f"at position {tok.pos}."
-                )
+                if tok.value in _DEFERRED_UNIT_NAMES:
+                    raise ValueError(f"{tok.value} cannot be combined with further units.")
+                raise ValueError(f"Unknown unit {quoted(tok.value)}.")
 
             return Identifier(tok.value)
 
         if tok.type == LPAREN:
             self._advance()
             node = self.parse_unit_expr()
-            self._expect(RPAREN)
+            self._expect_closing(RPAREN)
             return node
 
-        raise ValueError(
-            f"Unexpected token '{tok.type}' ({tok.value!r}) in unit "
-            f"expression at position {tok.pos}."
-        )
+        found = "" if tok.type == EOF else f", not {quoted(tok.value)}"
+        raise ValueError(f"A unit is expected {self._after(tok)}{found}.")
 
     def parse_unary(self) -> Node:
         if self._peek().type in (PLUS, MINUS):
@@ -326,7 +365,7 @@ class Parser:
                 # "M[i, j]" is the same as "M[i][j]".
                 self._advance()
                 node = Subscript(node, self.parse_expr())
-            self._expect(RBRACKET)
+            self._expect_closing(RBRACKET)
 
         return node
 
@@ -344,13 +383,16 @@ class Parser:
                 # Sheet reference "Sheet::name" (read-only, see
                 # parsing.ast_nodes.SheetRef).
                 self._advance()
-                name_tok = self._expect(IDENT)
+                name_tok = self._peek()
+                if name_tok.type != IDENT:
+                    raise ValueError(f"The name of a variable is missing {self._after(name_tok)}.")
+                self._advance()
                 return SheetRef(tok.value, name_tok.value)
 
             if self._peek().type == LPAREN:
                 self._advance()
                 args = self.parse_arg_list()
-                self._expect(RPAREN)
+                self._expect_closing(RPAREN)
                 return FunctionCall(tok.value, tuple(args))
 
             return Identifier(tok.value)
@@ -371,24 +413,22 @@ class Parser:
                 while self._peek().type == COMMA:
                     self._advance()
                     items.append(self.parse_expr())
-                self._expect(RPAREN)
+                self._expect_closing(RPAREN)
                 return ListLiteral(tuple(items))
 
-            self._expect(RPAREN)
+            self._expect_closing(RPAREN)
             return first
 
         if tok.type == LBRACKET:
             return self.parse_list_literal()
 
-        raise ValueError(
-            f"Unexpected token '{tok.type}' ({tok.value!r}) at position {tok.pos}."
-        )
+        raise self._no_value(tok)
 
     def parse_list_literal(self) -> Node:
         # List literal, e.g. "[1, 2, 3]" or nested "[[1,2],[3,4]]"
         # (matrix rows) -- used exclusively as a function argument
         # (mat(...), Matrix(...)).
-        self._expect(LBRACKET)
+        self._advance()  # the "[", see parse_primary()
         items: list[Node] = []
 
         if self._peek().type != RBRACKET:
@@ -398,7 +438,7 @@ class Parser:
                 self._advance()
                 items.append(self.parse_expr())
 
-        self._expect(RBRACKET)
+        self._expect_closing(RBRACKET)
         return ListLiteral(tuple(items))
 
     def parse_arg_list(self) -> list[Node]:
@@ -423,14 +463,11 @@ def parse(text: str) -> Node:
     """
 
     tokens = tokenize(text)
-    parser = Parser(tokens)
+    parser = Parser(tokens, text)
     node = parser.parse_expr()
 
     trailing = parser._peek()
     if trailing.type != EOF:
-        raise ValueError(
-            f"Unexpected token '{trailing.type}' ({trailing.value!r}) "
-            f"after end of expression, position {trailing.pos}."
-        )
+        raise parser._leftover(trailing)
 
     return node

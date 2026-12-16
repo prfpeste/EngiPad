@@ -508,6 +508,18 @@ def normalize_identifiers(text: str) -> str:
     )
 
 
+_MANGLED_SUBSCRIPT_RE = re.compile(rf"([^\W_]+)_(\w*?{_COMMA_MARKER}\w*)")
+
+
+def restore_identifiers(text: str) -> str:
+    """The text as the user typed it, for messages: the inverse of
+    normalize_identifiers()."""
+    text = text.replace("__calcpad_infty__", "∞").replace("__calcpad_imag__", "ⅈ")
+    return _MANGLED_SUBSCRIPT_RE.sub(
+        lambda m: f"{m.group(1)}_{{{m.group(2).replace(_COMMA_MARKER, ',')}}}", text
+    )
+
+
 @lru_cache(maxsize=4096)
 def _convert_to_cached(expr, frozen_target):
     real_target = list(frozen_target) if isinstance(frozen_target, tuple) else frozen_target
@@ -631,6 +643,19 @@ def strip_units_for_plot(expr):
     return expr_base.subs({unit: 1 for unit in BASE_UNITS})
 
 
+@lru_cache(maxsize=1024)
+def _base_dimension(dimension):
+    """The dimension in the seven SI base dimensions.
+
+    SymPy keeps the name a unit was defined with: 5'kN/(2'm^2) has the
+    dimension mass/(length*time**2), 1'kPa the dimension "pressure".
+    Compared as they are, the two look incompatible."""
+    if dimension == 1:
+        return dimension
+    powers = SI.get_dimension_system().get_dimensional_dependencies(Dimension(dimension))
+    return sp.Mul(*[base.name ** power for base, power in powers.items()])
+
+
 def check_addition_dimensions(left, right):
     """Raises ValueError if `left` and `right` are both fully known
     quantities (has_only_units_and_numbers(), i.e. no still-unassigned
@@ -658,8 +683,8 @@ def check_addition_dimensions(left, right):
     if left == 0 or right == 0:
         return
 
-    dim_left = SI.get_dimensional_expr(left)
-    dim_right = SI.get_dimensional_expr(right)
+    dim_left = _base_dimension(SI.get_dimensional_expr(left))
+    dim_right = _base_dimension(SI.get_dimensional_expr(right))
 
     if dim_left != dim_right:
         raise ValueError(
@@ -668,8 +693,8 @@ def check_addition_dimensions(left, right):
         )
 
 
-def _known_dimension(expr):
-    """Returns the SI dimension expression of `expr` if it is a fully
+def known_dimension(expr):
+    """Returns the dimension of `expr` in SI base dimensions if it is a fully
     known scalar quantity (only numbers and units, no free variable
     left), otherwise None -- meaning "nothing to check here".
 
@@ -686,7 +711,7 @@ def _known_dimension(expr):
         return None
 
     try:
-        return SI.get_dimensional_expr(expr)
+        return _base_dimension(SI.get_dimensional_expr(expr))
     except Exception:
         return None
 
@@ -730,7 +755,7 @@ def require_dimensionless(expr, what):
     are assigned must keep working. Returns the (possibly converted)
     expression.
     """
-    dim = _known_dimension(expr)
+    dim = known_dimension(expr)
 
     if dim is None or dim == 1:
         return _to_pure_number(expr) if dim == 1 else expr
@@ -746,7 +771,7 @@ def require_same_dimension(name, args):
     on consistent numbers. Silent for arguments that aren't fully known
     quantities (see require_dimensionless()).
     """
-    dims = [_known_dimension(arg) for arg in args]
+    dims = [known_dimension(arg) for arg in args]
     known = [dim for dim in dims if dim is not None]
 
     if len(set(known)) > 1:
@@ -824,7 +849,7 @@ def require_comparable(what: str, values) -> None:
     every dimension, like in an addition)."""
     dims = []
     for value in values:
-        dim = _known_dimension(value)
+        dim = known_dimension(value)
         if dim is not None and value != 0:
             dims.append(dim)
 

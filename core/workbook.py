@@ -27,7 +27,7 @@ from dataclasses import dataclass
 
 from core.context import EvaluationContext
 from core.engine import evaluate_lines
-from core.formatter import error_to_latex
+from core.formatter import text_block
 from core.images import split_image_section
 
 # Letters/digits/underscore, starting with a letter or underscore --
@@ -99,8 +99,9 @@ def serialize_workbook(sheets: list[Sheet]) -> str:
 class Workbook:
     """Lazy evaluation of all sheets of a workbook."""
 
-    def __init__(self, sheets: list[Sheet], rel_tol: float, image_names=None):
+    def __init__(self, sheets: list[Sheet], rel_tol: float, image_names=None, line_handlers=None):
         self._image_names = image_names
+        self._line_handlers = line_handlers   # see core.engine.evaluate_lines
         self._codes = {sh.name: sh.code for sh in sheets}
         self._rel_tol = rel_tol
         self._contexts: dict[str, EvaluationContext] = {}
@@ -124,7 +125,7 @@ class Workbook:
             )
             self._contexts[name] = ctx
             results = evaluate_lines(
-                self._codes[name], self._rel_tol, ctx, self._image_names
+                self._codes[name], self._rel_tol, ctx, self._image_names, self._line_handlers
             )
         finally:
             self._stack.pop()
@@ -161,11 +162,14 @@ def evaluate_workbook(
     active: str | None = None,
     all_sheets: bool = False,
     image_names=None,
+    line_handlers=None,
 ) -> dict:
     """Evaluates a whole workbook text.
 
     image_names: names of the loaded images (see core.engine); None =
-    do not check picture() lines against a list.
+    do not check picture() lines against a list. line_handlers:
+    additional kinds of statements (see core.engine.evaluate_lines),
+    None = none.
 
     Returns {"names": [...], "active": name, "results": blocks of the
     active sheet, "all": [(name, blocks), ...] or None}. For a single
@@ -180,15 +184,15 @@ def evaluate_workbook(
         return {
             "names": [],
             "active": None,
-            "results": [[{"type": "latex", "content": error_to_latex("Workbook error", exc)}]],
+            "results": [text_block(f"Workbook error -- {exc}")],
             "all": None,
         }
 
     if len(sheets) == 1 and sheets[0].name is None:
-        book = Workbook(sheets, rel_tol, image_names)
+        book = Workbook(sheets, rel_tol, image_names, line_handlers)
         return {"names": [], "active": None, "results": book.evaluate(None), "all": None}
 
-    book = Workbook(sheets, rel_tol, image_names)
+    book = Workbook(sheets, rel_tol, image_names, line_handlers)
     names = book.names
     if active not in names:
         active = names[0]

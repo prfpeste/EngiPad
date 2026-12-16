@@ -27,6 +27,11 @@ DEFAULT_UNIT_FONT_SIZE = "80"
 # S1::L), in percent of the surrounding text. See
 # mathlib/units.py::wrap_sheet_prefix_latex().
 DEFAULT_SHEET_FONT_SIZE = "50"
+# Line spacing of the EDITOR (input side only, also the line numbers), in
+# percent of the original spacing (100 = line-height 1.8, as up to
+# version 1.1.6). Change the default here, e.g. "130".
+DEFAULT_LINE_SPACING = "100"
+EDITOR_BASE_LINE_HEIGHT = 1.8
 
 # Default computation timeout in seconds (Settings field empty/invalid).
 # core/safe_runner.py takes its default from here.
@@ -46,6 +51,8 @@ UNIT_FONT_SIZE_MIN_PCT = 25
 UNIT_FONT_SIZE_MAX_PCT = 200
 SHEET_FONT_SIZE_MIN_PCT = 20
 SHEET_FONT_SIZE_MAX_PCT = 150
+LINE_SPACING_MIN_PCT = 80
+LINE_SPACING_MAX_PCT = 250
 
 
 # --- Settings fields ---------------------------------------------------------
@@ -128,6 +135,25 @@ def parse_sheet_font_size_pct(raw_sheet_font_size: str) -> int:
     return max(SHEET_FONT_SIZE_MIN_PCT, min(SHEET_FONT_SIZE_MAX_PCT, round(size)))
 
 
+def parse_line_spacing_pct(raw_line_spacing: str) -> int:
+    """Like parse_unit_font_size_pct(), for the "Line spacing" setting
+    of the editor (percent of the original spacing)."""
+    try:
+        spacing = float(raw_line_spacing)
+        if spacing <= 0 or spacing != spacing or spacing == float("inf"):
+            raise ValueError("Line spacing must be a positive, finite number.")
+    except (TypeError, ValueError):
+        return int(DEFAULT_LINE_SPACING)
+
+    return max(LINE_SPACING_MIN_PCT, min(LINE_SPACING_MAX_PCT, round(spacing)))
+
+
+def editor_line_height(line_spacing_pct: int) -> str:
+    """CSS line-height of the editor for a spacing in percent
+    (150 -> "2.7")."""
+    return f"{EDITOR_BASE_LINE_HEIGHT * line_spacing_pct / 100:.4g}"
+
+
 def parse_timeout_seconds(raw_timeout, max_seconds: int = TIMEOUT_MAX_SECONDS) -> int | None:
     """Converts the text from the timeout field into whole seconds,
     clamped to 1..max_seconds (30). Returns None for empty/invalid/
@@ -177,6 +203,15 @@ def read_sheet_options(form) -> tuple[str | None, bool, str]:
         or DEFAULT_SHEET_FONT_SIZE
     )
     return active_sheet, all_sheets, sheet_font_size
+
+
+def read_line_spacing(form) -> str:
+    """The raw text of the "Line spacing" setting (editor only, does not
+    change any result)."""
+    return (
+        form.get("line_spacing", DEFAULT_LINE_SPACING).strip()
+        or DEFAULT_LINE_SPACING
+    )
 
 
 # --- Pictures (picture("name") lines, see core/images.py) ------------------
@@ -248,8 +283,8 @@ def failure_outcome(user_input: str, active_sheet: str | None, message: str) -> 
     """The dict shape of core.workbook.evaluate_workbook() for a
     computation that did not finish: the sheet tabs stay, "results" holds
     only the message."""
+    from core.formatter import text_block
     from core.workbook import parse_workbook
-    from mathlib.units import text_to_latex
 
     try:
         names = [sh.name for sh in parse_workbook(user_input) if sh.name]
@@ -258,7 +293,7 @@ def failure_outcome(user_input: str, active_sheet: str | None, message: str) -> 
     return {
         "names": names,
         "active": active_sheet if active_sheet in names else (names[0] if names else None),
-        "results": [[{"type": "latex", "content": text_to_latex(message)}]],
+        "results": [text_block(message)],
         "all": None,
     }
 
@@ -281,6 +316,7 @@ def page_context(form, evaluate, *, default_timeout, local_mode, live_default,
     font_size = DEFAULT_FONT_SIZE
     unit_font_size = DEFAULT_UNIT_FONT_SIZE
     sheet_font_size = DEFAULT_SHEET_FONT_SIZE
+    line_spacing = DEFAULT_LINE_SPACING
     timeout = f"{default_timeout:g}"
     all_sheets = False
     image_limit_mb = image_rules.DEFAULT_LIMIT_MB
@@ -292,6 +328,7 @@ def page_context(form, evaluate, *, default_timeout, local_mode, live_default,
         )
         active_sheet, all_sheets, sheet_font_size = read_sheet_options(form)
         image_limit_mb, image_names = read_image_options(form)
+        line_spacing = read_line_spacing(form)
         # Empty field -> keep showing the default value in it.
         timeout = timeout_raw or timeout
         outcome = evaluate(
@@ -311,6 +348,12 @@ def page_context(form, evaluate, *, default_timeout, local_mode, live_default,
         font_size=font_size,
         font_size_px=parse_font_size_px(font_size),
         unit_font_size=unit_font_size,
+        line_spacing=line_spacing,
+        line_spacing_default=DEFAULT_LINE_SPACING,
+        line_spacing_min=LINE_SPACING_MIN_PCT,
+        line_spacing_max=LINE_SPACING_MAX_PCT,
+        editor_line_height=editor_line_height(parse_line_spacing_pct(line_spacing)),
+        editor_base_line_height=EDITOR_BASE_LINE_HEIGHT,
         timeout=timeout,
         image_limit_mb=image_limit_mb,
         image_limit_choices=image_rules.LIMIT_CHOICES_MB,

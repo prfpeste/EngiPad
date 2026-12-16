@@ -76,8 +76,11 @@ def run_with_timeout(func, args: tuple = (), kwargs: dict | None = None,
                 result = None
             except Exception as exc:  # noqa: BLE001 -- broken pickle etc.
                 result = ("error", f"Result could not be read: {exc}")
+            # Also without a result: the pipe of a crashed process closes a
+            # moment before the process itself is gone (forkserver), and
+            # is_alive() below would take the crash for a timeout.
+            process.join(2)
             if result is not None:
-                process.join(2)
                 return result
 
         if process.is_alive():

@@ -30,10 +30,25 @@ from parsing.parser import parse
 from rendering.latex_input import COMPARISON_LATEX, to_latex
 
 
+def _free_symbols(value) -> set:
+    """Also of the lists and {variable: value} results of solve()."""
+    if isinstance(value, dict):
+        return _free_symbols(list(value.keys())) | _free_symbols(list(value.values()))
+    if isinstance(value, (list, tuple)):
+        return set().union(*(_free_symbols(item) for item in value))
+    return getattr(value, "free_symbols", set())
+
+
 @lru_cache(maxsize=4096)
 def expr_to_latex(expr, user_vars_key=()):
+    return _with_variable_names(expr, user_vars_key)
+
+
+def _with_variable_names(expr, user_vars_key=()):
+    """Like expr_to_latex(), without its cache: also for the lists and
+    dicts of solve(), which are not hashable."""
     symbol_names = {}
-    free_symbols = getattr(expr, "free_symbols", set())
+    free_symbols = _free_symbols(expr)
 
     for sym in free_symbols:
         if sym in UNIT_VALUES:
@@ -62,7 +77,20 @@ def render_plain_text_item(text: str, bold: bool = False):
     return {
         "type": "latex",
         "content": content,
+        # The text itself, for the page (see merge_latex_items()).
+        "text": text,
+        "bold": bold,
     }
+
+
+def render_error_item(prefix: str, exc: Exception) -> dict:
+    """An error message as a text item: it wraps like one."""
+    return render_plain_text_item(f"{prefix} -- {exc}")
+
+
+def text_block(text: str) -> list:
+    """A result block (one line) that only consists of this message."""
+    return merge_latex_items([render_plain_text_item(text)])
 
 
 def _raw_expr_to_latex_legacy(raw_expr: str) -> str:
@@ -425,6 +453,9 @@ def format_computation_result(var, raw_expr, expr_sym, val, desired_unit, symbol
             mag_with_unit = expr_to_latex(val, tuple(sorted(ctx.user_vars)))
         elif hasattr(val, "has") and val.has(*UNIT_VALUES):
             mag_with_unit = _format_value_with_unit_and_symbols(val, ctx, rel_tol=rel_tol)
+        elif isinstance(val, (list, tuple, dict)) and _free_symbols(val) - set(UNIT_VALUES):
+            # several solutions that contain variables: F_max as F_{\text{max}}
+            mag_with_unit = _with_variable_names(val, tuple(sorted(ctx.user_vars)))
         else:
             val_for_output = normalize_numeric_quantity(val)
             val_is_plain_number = not getattr(val_for_output, "free_symbols", set())
@@ -505,22 +536,81 @@ def format_computation_result(var, raw_expr, expr_sym, val, desired_unit, symbol
     return {"type": "latex", "content": rf"{var_latex} = {latex_expr} = {mag_with_unit}"}
 
 
+# Closing punctuation at the start of a text: belongs to what stands before it.
+_LEADING_PUNCTUATION_RE = re.compile(r"[.,;:!?)\]}]+")
+_OPENING_AT_END_RE = re.compile(r"[(\[{/]$")
+
+
+def _line_parts(items: list) -> list:
+    """The pieces of one line for the page (templates/base.html), where
+    the line may wrap between them:
+      {"text": "...", "bold": bool, "gap": ...}
+      {"math": "<LaTeX>", "tail": "...", "gap": ...}
+    gap = distance to the piece before: "" none, "space" a space, "wide"
+    between two formulas. tail = punctuation right behind a formula; it
+    stays with the formula when the line wraps."""
+    parts: list = []
+
+    for item in items:
+        text = item.get("text")
+        previous = parts[-1] if parts else None
+
+        if text is None:
+            if previous is None:
+                gap = ""
+            elif "math" in previous:
+                gap = "wide"
+            else:
+                before = previous["text"]
+                gap = "" if before[-1:].isspace() or _OPENING_AT_END_RE.search(before) else "space"
+            parts.append({"math": item["content"], "tail": "", "gap": gap})
+            continue
+
+        gap = "space" if previous is not None else ""
+        punctuation = _LEADING_PUNCTUATION_RE.match(text) if previous is not None else None
+        if punctuation:
+            gap = ""
+            if "math" in previous and not item["bold"]:
+                previous["tail"] += punctuation.group()
+                text = text[punctuation.end():]
+                if not text:
+                    continue
+        elif previous is not None and (
+            text[:1].isspace()
+            or ("text" in previous and (previous["text"][-1:].isspace()
+                                        or _OPENING_AT_END_RE.search(previous["text"])))
+        ):
+            gap = ""
+        parts.append({"text": text, "bold": item["bold"], "gap": gap})
+
+    return parts
+
+
+def _merged_latex_item(items: list) -> dict:
+    merged = {"type": "latex", "content": r" \quad ".join(item["content"] for item in items)}
+    # A single formula stays one formula. Text, or several formulas, can
+    # wrap: the page uses "parts", the .tex export still "content".
+    if len(items) > 1 or "text" in items[0]:
+        merged["parts"] = _line_parts(items)
+    return merged
+
+
 def merge_latex_items(block_items):
     merged = []
-    current_parts = []
+    current = []
 
     for item in block_items:
         if item["type"] == "latex":
-            current_parts.append(item["content"])
+            current.append(item)
             continue
 
-        if current_parts:
-            merged.append({"type": "latex", "content": r" \quad ".join(current_parts)})
-            current_parts = []
+        if current:
+            merged.append(_merged_latex_item(current))
+            current = []
 
         merged.append(item)
 
-    if current_parts:
-        merged.append({"type": "latex", "content": r" \quad ".join(current_parts)})
+    if current:
+        merged.append(_merged_latex_item(current))
 
     return merged
