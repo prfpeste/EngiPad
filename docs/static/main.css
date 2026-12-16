@@ -374,6 +374,35 @@ textarea:focus {
   white-space: normal;
 }
 
+/* A line with text or with several formulas (templates/base.html): wraps
+   between its parts, on screen and on paper. A single formula stays a
+   display formula and never wraps. */
+.engi-line {
+  margin: 0.5em 0;
+  line-height: 1.5;
+}
+
+.engi-formulas {
+  margin: 1em 0;
+}
+
+.engi-text {
+  white-space: pre-wrap;   /* several spaces stay, as typed */
+  overflow-wrap: break-word;
+}
+
+.engi-bold {
+  font-weight: 600;
+}
+
+.engi-math {
+  white-space: nowrap;     /* "b = 90 mm," stays together */
+}
+
+.engi-wide {
+  margin-right: 0.9em;     /* distance to the next formula */
+}
+
 /* Units in the LaTeX output are wrapped in \engiunit{...} (see
    mathlib/units.py::wrap_unit_latex()); the MathJax macro in
    templates/index.html turns that into this class. The size is the
@@ -612,7 +641,27 @@ textarea:focus {
 
   .formula-block {
     page-break-inside: avoid;
-    margin-bottom: 1em;
+    margin-bottom: 1.2em;
+    container-type: inline-size;   /* 100cqw below = width of the paper */
+  }
+
+  /* Margins do not collapse across such a container: the distance between
+     two lines is only the margin of the block above. */
+  .formula-block > *,
+  .formula-block mjx-container[jax="CHTML"][display="true"] {
+    margin-top: 0;
+    margin-bottom: 0;
+  }
+
+  .formula-block > * + * {
+    margin-top: 1.2em;
+  }
+
+  /* A formula wider than the page is scaled down to the page width, every
+     other one keeps its size. editor.js (measureFormulasForPrint) sets the
+     class and both values before printing. */
+  mjx-container.engi-fit {
+    font-size: min(var(--engi-size), calc(100cqw * var(--engi-fit))) !important;
   }
 
   /* Sheet name as a header on every printed page: a table header row
@@ -669,6 +718,12 @@ textarea:focus {
   .print-frame td,
   .print-sheet td {
     padding: 0;
+  }
+
+  /* below the line of the sheet name */
+  .print-frame > thead:not(.is-empty) + tbody > tr > td,
+  .print-sheet > tbody > tr > td {
+    padding-top: 0.8em;
   }
 
   /* "Print/export all sheets": script adds body.print-all while printing. */

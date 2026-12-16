@@ -915,16 +915,54 @@ function ensurePrintTypeset(box) {
   box.dataset.typeset = '1';
 }
 
+// A formula cannot wrap. One that is wider than the paper is scaled down
+// to the page width by the print CSS (main.css, .engi-fit), which needs
+// its size and the ratio font size / width. Measured here, on screen; the
+// width of the paper is only known to the CSS.
+const PRINT_FIT_RESERVE = 0.98;
+
+function measureFormulasForPrint(root) {
+  const measured = [];
+  root.querySelectorAll('mjx-container').forEach(function (box) {
+    const math = box.querySelector('mjx-math');
+    // Without the values of an earlier printout, if any.
+    box.classList.remove('engi-fit');
+    if (!math) return;
+    const width = math.getBoundingClientRect().width;
+    const size = parseFloat(getComputedStyle(box).fontSize);
+    if (width > 0 && size > 0) measured.push([box, size, width]);
+  });
+  measured.forEach(function (entry) {
+    entry[0].style.setProperty('--engi-size', entry[1] + 'px');
+    entry[0].style.setProperty('--engi-fit', String(PRINT_FIT_RESERVE * entry[1] / entry[2]));
+    entry[0].classList.add('engi-fit');
+  });
+}
+
+// #print-sheets is hidden on screen; nothing can be measured in a hidden
+// element (neither by MathJax nor above), so it is laid out, unseen, for
+// the moment of fn().
+function whileLaidOut(box, fn) {
+  const before = box.getAttribute('style') || '';
+  box.setAttribute('style', before + '; display: block; position: absolute; visibility: hidden;');
+  try { fn(); } finally { box.setAttribute('style', before); }
+}
+
 let titleBeforePrint = null;
 
 function initPrinting() {
   window.addEventListener('beforeprint', function () {
     titleBeforePrint = document.title;
+    const result = document.querySelector('.print-frame .output-container');
+    if (result) measureFormulasForPrint(result);
     const allToggle = document.getElementById('all-sheets-toggle');
     const box = document.getElementById('print-sheets');
 
     if (isNamedWorkbook() && allToggle && allToggle.checked && box && box.querySelector('.print-sheet')) {
-      ensurePrintTypeset(box);
+      whileLaidOut(box, function () {
+        ensurePrintTypeset(box);
+        measureFormulasForPrint(box);
+      });
       document.body.classList.add('print-all');
       document.title = 'EngiPad – all sheets';
     } else if (isNamedWorkbook()) {
