@@ -1,0 +1,38 @@
+# The exact versions EngiPad is built and tested with (Windows and Linux).
+# requirements.txt says what EngiPad needs, this file which version of it --
+# including the packages these packages need, and PyInstaller. Use it as a
+# constraint:   pip install -r requirements.txt -c requirements-lock.txt
+# tools/backup_packages.py saves exactly these packages.
+#
+# Renew it (then run all tests):
+#   printf -- '-r requirements.txt\npyinstaller\npip\n' > in.txt
+#   uv pip compile --universal --python-version 3.12 --no-annotate --no-header in.txt
+altgraph==0.17.5
+blinker==1.9.0
+click==8.5.1
+contourpy==1.4.0
+coolprop==7.2.0
+cycler==0.12.1
+flask==3.1.3
+fonttools==4.69.1
+itsdangerous==2.2.0
+jinja2==3.1.6
+kiwisolver==1.5.1
+macholib==1.16.4 ; sys_platform == 'darwin'
+markupsafe==3.0.4
+matplotlib==3.11.2
+mpmath==1.3.0
+numpy==2.5.5
+packaging==26.4
+pefile==2024.8.26 ; sys_platform == 'win32'
+pillow==13.0.0
+pip==26.3.1
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11
+pyparsing==3.3.4
+python-dateutil==4.0.0
+pywin32-ctypes==0.2.3 ; sys_platform == 'win32'
+setuptools==84.2.1
+sympy==1.14.0
+tzdata==2026.6
+werkzeug==3.1.9

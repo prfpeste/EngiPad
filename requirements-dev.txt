@@ -2,3 +2,11 @@
 # app itself -- install in addition to requirements.txt:
 #   pip install -r requirements.txt -r requirements-dev.txt
 pytest>=9.1
+# Only to (re)build the offline help pages static/help/*.html from
+# USER_GUIDE.md and COOLPROP_GUIDE.md: python tools/build_help.py
+markdown>=3.5
+# Browser tests (tests/test_editor_browser.py, exam/tests): after the
+# install the browsers themselves are needed once:
+#   python -m playwright install chromium firefox
+# Without them the browser tests are skipped.
+playwright>=1.40

@@ -26,7 +26,7 @@ EngiPad is a calculation notebook for engineers. You type formulas in a plain te
 
 ## 1. The interface
 
-- **Left:** the editor (your input).
+- **Left:** the editor (your input). The line numbers on its left count the lines of the sheet shown; error messages use the same numbers (*Error in line 3*). The spacing of the lines can be set in [Settings](#14-settings).
 - **Right:** the output (formulas and plots).
 - **Below the editor:** the sheet tabs (see [Worksheets](#12-worksheets-several-sheets-in-one-file)).
 
@@ -40,10 +40,10 @@ EngiPad is a calculation notebook for engineers. You type formulas in a plain te
 | Undo / Redo | Take back or restore your last changes (also `Ctrl+Z` / `Ctrl+Y`); see below |
 | Calculate | Evaluate the input (also `Ctrl+Enter`) |
 | Greek | Insert Greek letters and symbols |
-| Functions | Insert snippets for the power `x^y` (button xʸ), `sqrt`, `sin`, `cos`, `log`, `erf`, `erfc`, `prop`, `haprop`, `min`, `max`, `round`, `if`, … |
+| Functions | Insert snippets for the power `x^y` (button xʸ), `sqrt`, the y-th root `root` (button ʸ√x), `sin`, `cos`, `log`, `erf`, `erfc`, `prop`, `haprop`, `min`, `max`, `round`, `if`, … |
 | Equations & calculus | Insert `diff`, `integrate`, `nintegrate`, `Eq`, `solve`, `sum`, `prod`, `lim`, `simplify`, `expand`, `factor`, `assume`, … |
 | Matrices & vectors | Insert matrix and vector snippets, `interp`, `interp2` |
-| Plot | Insert a `plot(...)` snippet |
+| Plot | *2D plot f(x)* inserts `plot(...)` for a function, *2D plot x,y* inserts `plot_xy(...)` for points and state diagrams (see [Plots](#8-plots)) |
 | Insert image | Add a PNG picture and insert its `picture(...)` line (see [Pictures](#9-pictures)) |
 | Settings | Rounding, font sizes, timeout, image limit, live update, … (see [Settings](#14-settings)) |
 
@@ -59,6 +59,7 @@ EngiPad is a calculation notebook for engineers. You type formulas in a plain te
 
 | Button | Function |
 |---|---|
+| Help | Open this user guide in a new browser tab (it is part of EngiPad and works without internet) |
 | Print | Open the browser's print dialog (also used for "save as PDF") |
 | LaTeX export | Download a `pdflatex`-ready `.tex` file (a `.zip` if the sheet contains plots or pictures) |
 | Info | Version, author, technology |
@@ -306,18 +307,54 @@ Result: K·T (without `assume`: "K·T for |arg(T)| < π/2, otherwise …").
 - A variable that already has a value cannot get an assumption. A value given later counts as usual.
 - Values taken from another sheet (`Sheet::x`) keep the assumptions of that sheet.
 
-Other functions: `sqrt`, `exp`, `ln`, `log`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `abs`, and for complex numbers `re`, `im`, `conjugate`, `arg`. `abs(x)` is displayed as |x|.
+**Roots.** `sqrt(x)` is the square root, `root(x, y)` the y-th root x^(1/y), shown as ʸ√x (button ʸ√x next to √x in the *Functions* menu):
+
+```text
+a = root(27, 3)
+V = 2'L
+s = root(V, 3) | cm
+```
+
+Results: a = 3, s = 12.599 cm (the edge of a cube of 2 litres). x may carry a unit, y must be a plain number. The result is the principal root, as in mathematics: `root(-8, 3)` is 1 + 1.732ⅈ, not −2.
+
+Other functions: `sqrt`, `root`, `exp`, `ln`, `log`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `abs`, and for complex numbers `re`, `im`, `conjugate`, `arg`. `abs(x)` is displayed as |x|.
 
 Special functions: the error function `erf(x)` and `erfc(x)` (for example transient heat conduction, `Θ = erfc(x/(2*sqrt(a*t)))`), and the Bessel functions `besselj(n, x)`, `bessely(n, x)`, `besseli(n, x)`, `besselk(n, x)`, displayed as Jₙ(x), Yₙ(x), Iₙ(x), Kₙ(x). Their arguments must be plain numbers; they can be plotted and used in `nsolve` and `nintegrate`.
 
-**Fluid properties (CoolProp).** `prop` gives properties of fluids and `haprop` those of humid air, with units:
+**Fluid properties (CoolProp).** `prop` gives properties of pure fluids (water, air, refrigerants, …) and `haprop` those of humid air, with units:
+
+- `prop(quantity, name, value, name, value, fluid)`: the quantity you want, then **two** known quantities as name and value, the fluid last.
+- `haprop(quantity, name, value, name, value, name, value)`: the quantity you want, then **three** known quantities, normally `T`, `p` and the relative humidity `φ`.
+- Names and fluids are written without quotation marks. The order is that of CoolProp's Excel functions `PropsSI` and `HAPropsSI`.
 
 ```text
 ρ = prop(ρ, T, 20'degC, p, 1'bar, Water)
+c_p = prop(c_p, T, 20'degC, p, 1'bar, Water) | kJ/(kg*K)
+T_s = prop(T, p, 1'bar, x, 0, Water) | degC
 h = haprop(h, T, 25'degC, p, 1.01325'bar, φ, 0.6) | kJ/kg
 ```
 
-The order is that of CoolProp's Excel functions: the wanted quantity, then name and value in turn, for `prop` the fluid last. All quantities, fluid names and examples are in **[COOLPROP_GUIDE.md](COOLPROP_GUIDE.md)**.
+Results: 998.21 kg/m³, 4.1841 kJ/(kg K), 99.606 °C (the boiling temperature at 1 bar) and 55.574 kJ/kg.
+
+The names used most often:
+
+| Name | Quantity | Unit of the result |
+|---|---|---|
+| `T` | temperature | K (append `\| degC`) |
+| `p` | pressure | Pa (append `\| bar`) |
+| `ρ` | density | kg/m³ |
+| `h`, `s` | specific enthalpy, entropy | J/kg, J/(kg K) |
+| `c_p` | specific heat capacity | J/(kg K) |
+| `λ`, `η`, `ν` | thermal conductivity, dynamic and kinematic viscosity | W/(m K), Pa s, m²/s |
+| `Pr` | Prandtl number | – |
+| `x` | `prop`: vapour quality (0 boiling liquid, 1 saturated vapour); `haprop`: water content | – |
+| `φ` | relative humidity (only `haprop`), 0.6 for 60 % | – |
+
+- Usual pairs of known quantities: `T` and `p`, `p` and `h`, `p` and `s`, `T` and `x`, `p` and `x`.
+- Fluids have their English CoolProp names: `Water`, `Air`, `Nitrogen`, `CO2`, `Ammonia`, `Propane`, `R134a`, `R32`, `R410A`, `R1234yf`, `R290`, `R744`, …
+- Every value needs a fitting unit (`20'degC`, not `20`); `x` and `φ` are plain numbers.
+
+All quantities and fluids, saturation, properties in your own functions and plots, and the error messages are in **[COOLPROP_GUIDE.md](COOLPROP_GUIDE.md)**.
 
 ---
 
@@ -351,6 +388,7 @@ Internally everything is converted to SI base units and solved as plain numbers,
 
 - The unknown must not have a value yet. All other variables in the equation need a value.
 - The equation itself is **not** checked for consistent units. Check the result for plausibility.
+- `nsolve` shows a result only if it really solves the equation; otherwise it says what is wrong: *no solution found from this start value*, *the equation has no value at the start value* (for example a division by zero), *the equations are not independent of each other*, *the unknown … does not occur in the equation*. A start value closer to the solution usually helps.
 - Systems: `nsolve([eq1, eq2], [x, y], [1'm, 2's])`; pick the values with `r[1]`, `r[2]`.
 - Built-in functions and your own functions can be used inside `nsolve`; an unknown function name is an error.
 
@@ -477,12 +515,16 @@ C =: mat([
 
 ## 8. Plots
 
+There are two kinds of plots: `plot` draws a function, `plot_xy` draws points, for example the states of a cycle in a T-s diagram. Both appear as an image in the output, in the printout and in the LaTeX export (as a `.zip`).
+
+### 8.1 Functions: `plot`
+
 ```text
 f = sin(x)
 plot(f, x, 0, 2*pi)
 ```
 
-`plot(function, variable, min, max)`. The plot is generated as an image in the output. Functions with units are plotted in SI base units; the axis label says so. A function that does not depend on the variable (`plot(1, x, 0, 1)`, a constant force) is drawn as a horizontal line. Plots are included when you export to LaTeX (as a `.zip`).
+`plot(function, variable, min, max)`. Functions with units are plotted in SI base units; the axis label says so. A function that does not depend on the variable (`plot(1, x, 0, 1)`, a constant force) is drawn as a horizontal line.
 
 Your own variables and functions can be used directly; the plot variable itself stays a variable even if a variable of that name has a value:
 
@@ -494,6 +536,73 @@ plot(M(s), s, 0, L)
 ```
 
 A variable without a value or an unknown function name gives an error message.
+
+### 8.2 Points: `plot_xy`
+
+`plot_xy(x, y)` takes two vectors of the same length, marks the points and joins them in their order:
+
+```text
+t = vec(0, 1, 2, 3, 4)'min
+F_N = vec(0, 2.1, 3.9, 6.2, 7.8)'kN
+plot_xy(t | min, F_N | kN)
+```
+
+**Units.** Write the unit of each axis behind its vector with `|`, as for a result. Without it, a vector typed with one unit (`vec(1, 5)'bar`) keeps that unit, everything else is shown in SI units.
+
+**Options** come last, in any order:
+
+| Option | Meaning |
+|---|---|
+| `log=y`, `log=x`, `log=xy` | logarithmic axis |
+| `closed=yes` | also join the last point with the first one (a cycle) |
+| `labels="1, 2, 2', 3"` | your own labels, one per point; leave one empty to omit it (`"1, , 3"`) |
+| `labels=no` | no labels |
+
+Without `labels` the points are numbered 1, 2, 3, …, unless there are more than 20. Points in the same place share one label (*1, 2*).
+
+### 8.3 State diagrams
+
+With the name of a fluid as third argument (see [COOLPROP_GUIDE.md](COOLPROP_GUIDE.md#4-fluids)), `plot_xy` also draws the saturation curve. A refrigeration cycle (Plank process) in the log p-h diagram:
+
+```text
+T_u = 5'degC ; T_o = 30'degC
+h_1 = 401.4'kJ/kg ; h_2 = 416.3'kJ/kg ; h_3 = 241.5'kJ/kg ; h_4 = h_3 | kJ/kg
+p_u = prop(p, T, T_u, x, 1, R134a) | bar
+p_o = prop(p, T, T_o, x, 1, R134a) | bar
+plot_xy(vec(h_1, h_2, h_3, h_4) | kJ/kg, vec(p_u, p_o, p_o, p_u) | bar, R134a, log=y, closed=yes)
+```
+
+A steam cycle (Clausius-Rankine process) in the T-s diagram; the statement may run over several lines:
+
+```text
+p_1 = 0.05'bar ; p_2 = 80'bar ; T_3 = 500'degC ; η_T = 0.87
+T_1 = prop(T, p, p_1, x, 0, Water)
+s_1 = prop(s, p, p_1, x, 0, Water)
+T_2 = prop(T, p, p_2, s, s_1, Water)
+h_3 = prop(h, p, p_2, T, T_3, Water)
+s_3 = prop(s, p, p_2, T, T_3, Water)
+h_4 = h_3 - η_T*(h_3 - prop(h, p, p_1, s, s_3, Water))
+s_4 = prop(s, p, p_1, h, h_4, Water)
+plot_xy(vec(s_1, s_1, s_3, s_4) | kJ/(kg*K),
+        vec(T_1, T_2, T_3, T_1) | degC,
+        Water, closed=yes)
+```
+
+**The axes** can be any two of these quantities, in either order: temperature, pressure, specific enthalpy h (J/kg), specific entropy s (J/(kg K)) and specific volume v (m³/kg). EngiPad recognizes them by their units; J/kg is always read as h.
+
+**The lines** tell you what they are:
+
+- **Solid: a calculated change of state.** The two axes and the fluid fix the state in every point. If p, s, v, h or T is the same in two neighbouring points, EngiPad calculates the real path between them. The isobar of the steam cycle above bends at the boiling and the dew curve by itself; no points in between are needed.
+- **Dashed: only a connection.** What happens between the points is not known, for example in a turbine or a compressor with losses.
+
+Without a fluid all lines are dashed. In the T-s and p-v diagram they then follow the curve of an ideal gas between the two points (T-s: isobar or isochore, p-v: polytrope); in all other diagrams they are straight.
+
+**Good to know**
+
+- **Zero point of h and s.** The saturation curve and the calculated lines belong to values from `prop`. Values copied from a table can have a different zero point; they then lie in the wrong place. If the points do not fit to the saturation curve, calculate them with `prop`.
+- Values rounded like in a table are normally recognized. If a line that should be solid is dashed, the rounded values do not describe the same pressure, entropy, … closely enough; use the values from `prop` directly.
+- If all states are gas far above the critical temperature (air in a Joule or Otto process), the saturation curve is left out.
+- Only pure fluids; for humid air there is no diagram.
 
 ---
 
@@ -553,6 +662,16 @@ The same picture can be used several times, for example with different widths. A
 | `# note` | Comment, ignored completely (not shown); only at the start of a line |
 | `"Heading"` | Shown as **bold** text |
 | `'Remark'` | Shown as plain text |
+
+A long text wraps at the edge of the output, also when printing.
+
+**Text and values in one sentence.** Text and calculations on one line, separated by `;`, become one paragraph that wraps as a whole:
+
+```text
+'The beam has the width' ; b = 90'mm ; 'and the height' ; h = 140'mm ; ', it carries' ; F = 12.5'kN ; '.'
+```
+
+Punctuation at the start of a text (`', it carries'`, `'.'`) stays with the value in front of it. Several calculations on one line wrap between the formulas, never inside one.
 
 Spaces inside a text line are preserved, so you can align text:
 
@@ -667,6 +786,7 @@ Open the Settings menu (gear icon). The values are applied when the output is up
 |---|---|---|
 | Rounding precision (%) | Results are rounded so that the relative error stays below this value. `0.01` means 0.01 %. Smaller value = more digits. | 0.01 |
 | Font size (px) | Font size of editor and output | 14 |
+| Line spacing (%) | Spacing of the lines in the editor, in percent of the original spacing (80–250); the output is not changed | 100 |
 | Unit font size (%) | Size of units relative to numbers (also in print and LaTeX export) | 80 |
 | Sheet prefix size (%) | Size of the sheet name in `Sheet::var` | 50 |
 | Print/export all sheets | Off: print and export only the shown sheet. On: all sheets, each on a new page | off |
@@ -683,21 +803,33 @@ Invalid values fall back to the default (the field keeps your input). Values are
 - **New calculation:** the first button of the toolbar; one empty sheet instead of the whole file (asks first, *Undo* brings it back).
 - **Save / Open:** a plain text file with your input. With several sheets it contains the `##Name` markers. Pictures are stored in the same file (see [Pictures](#9-pictures)).
 - **Print:** prints only the formatted output (the editor is hidden). To get a PDF, choose "Save as PDF" in the print dialog. With more than one sheet, every page carries a **header with the sheet name**. With *Print/export all sheets* enabled, all sheets are printed, each starting on a new page.
-- **LaTeX export:** downloads a standalone `.tex` file that compiles with `pdflatex`. If the sheet contains plots or pictures, you get a `.zip` with the `.tex` and the image files (`plot_1.png`, `img_beam.png`, …); unpack it before running `pdflatex`. With several sheets the sheet name is in the page header; with *Print/export all sheets* every sheet starts on a new page.
+- **Long lines in print:** text and lines with several formulas wrap. A single formula that is wider than the page is made smaller until it fits (on screen it keeps its size, scroll to see the rest). If it becomes too small to read, split it into intermediate results.
+- **LaTeX export:** downloads a standalone `.tex` file that compiles with `pdflatex`. Lines wrap and wide formulas are reduced as in print. Each formula is written as `\engiformula{…}`; to use one in a document of your own, copy what is between the braces. The units in it need the line that defines `\engiunit` at the top of the file. Characters that LaTeX does not know (emoji, for example) appear as `?`. If the sheet contains plots or pictures, you get a `.zip` with the `.tex` and the image files (`plot_1.png`, `img_beam.png`, …); unpack it before running `pdflatex`. With several sheets the sheet name is in the page header; with *Print/export all sheets* every sheet starts on a new page.
 - Unit and sheet-prefix sizes from Settings are used in the export, too.
 
 ---
 
 ## 16. Errors and limits
 
-- An error is shown in the output at the line where it occurred, e.g. *Error in line 2: Cannot add/subtract incompatible units*. The other lines are still evaluated.
+- An error is shown in the output at the line where it occurred, e.g. *Error in line 2: Cannot add/subtract incompatible units*; the number is the line number in the editor of that sheet. The other lines are still evaluated.
 - Each calculation has a time limit (*Timeout*, max. 30 s). Very expensive symbolic operations (large integrals, solving big systems) can hit it; simplify the problem or raise the timeout.
 - Picture errors are shown in the line of the `picture(...)`: a wrong option (*width must be a whole number of pixels (1-1200)*), an invalid name, or a picture that is not loaded (*Image 'x' is not loaded*).
-- For safety, only a fixed set of functions is available. An unknown function name is not executed; it stays a symbolic placeholder. `plot()` and `nsolve()` refuse it with *Unknown function '…'*.
+- For safety, only a fixed set of functions is available. An unknown function name is not executed; it stays a symbolic placeholder. `plot()`, `plot_xy()` and `nsolve()` refuse it with *Unknown function '…'*.
 - A line like `M(x) = F*(L - x)` is a function definition. Older versions stored it as a variable literally named `M(x)` and showed a value next to the formula; such files still calculate and plot, but the line now shows the formula only.
 - **Changed in this version: counting starts at 1.** Older versions counted from 0 (`sol[0]` was the first solution). A file written for an older version that uses `sol[0]` now reports *Indices start at 1*; a file that uses `sol[1]` now gets the **first** solution instead of the second. Check such files once.
-- Known cosmetic limits: 1/s and `deg/s` are displayed as Hz (append `| 1/s`); a moment is displayed in J unless you append `| Nm`; in a list of solutions names with an index are set plainly (F_max instead of F with an upright index).
+- Known cosmetic limits: 1/s and `deg/s` are displayed as Hz (append `| 1/s`); a moment is displayed in J unless you append `| Nm`.
 - `solve` used to drop every solution that contained a variable without a value (`solve(Eq(F, m*a), a)` gave an empty list). Files that relied on that now show the symbolic solutions.
+- **`nsolve` in older files.** Up to version 1.1.7 `nsolve` could return a wrong value without a warning when the numbers were very small in SI units (lengths in mm, areas in mm², moments of inertia in mm⁴). Such files can now show a different, correct value, or a message instead of a value. Check them once.
+
+**Typing errors** are described in words:
+
+| Message | Usual reason |
+|---|---|
+| *Closing bracket ")" is missing.* | a bracket was not closed |
+| *Unexpected "x" after "2". Is an operator such as \* missing?* | `2x` instead of `2*x` |
+| *Unexpected "," after "3". Decimal numbers are written with a point: 3.5* | decimal comma |
+| *Unknown unit "eta".* | a variable directly behind a unit (`5'kW*eta`); write it in front: `eta*5'kW` |
+| *A text needs a ' at both ends …* | a text line without its closing apostrophe |
 
 ---
 
@@ -719,6 +851,7 @@ Invalid values fall back to the default (the field keeps your input). Values are
 | Simplify / expand / factor | `simplify(g)`, `expand((a+b)^2)`, `factor(x^2-1)` |
 | Variable is positive | `assume(T > 0)` |
 | Power without the `^` key | button *xʸ* (first in *Functions*) |
+| Square root / y-th root | `sqrt(x)`, `root(x, 3)` |
 | Percent as a value | `M_p <= 40'%` |
 | Reciprocal unit | `k = 1/t \| 1/s` |
 | Solve and pick a solution | `s = solve(Eq(x^2-4, 0), x)` then `s[1]` |
@@ -729,14 +862,20 @@ Invalid values fall back to the default (the field keeps your input). Values are
 | Vector with one unit | `vec(20, 40, 60)'degC` |
 | Read a table | `interp(T, ρ, 30'degC)` |
 | Integrate numerically | `nintegrate(q*s, (s, 0'm, L))` |
-| Fluid property | `prop(ρ, T, 20'degC, p, 1'bar, Water)` (see COOLPROP_GUIDE.md) |
-| Plot | `plot(sin(x), x, 0, 2*pi)` |
+| Fluid property | `prop(ρ, T, 20'degC, p, 1'bar, Water)` (see [Symbolic math](#4-symbolic-math) and COOLPROP_GUIDE.md) |
+| Humid air | `haprop(h, T, 25'degC, p, 1.01325'bar, φ, 0.6)` |
+| Plot a function | `plot(sin(x), x, 0, 2*pi)` |
+| Plot points / measured values | `plot_xy(t \| min, F \| kN)` |
+| State diagram with saturation curve | `plot_xy(vec(s_1, s_2) \| kJ/(kg*K), vec(T_1, T_2) \| degC, Water)` |
+| Logarithmic axis / closed cycle | `plot_xy(x, y, log=y, closed=yes)` |
 | Show a picture | button *Insert image*, then `picture("beam", width=300, align=left)` |
 | Comment (not shown) | `# text` |
 | Bold / plain text line | `"text"` / `'text'` |
+| Text with a value in the sentence | `'The length is' ; L = 2'm ; '.'` |
 | Greek / accent | `α`, `Q__dot` |
 | Value from another sheet | `Sheet::var` |
 | New sheet in a text file | `##Name` |
 | Start again with an empty sheet | button *New calculation* (first in the toolbar) |
 | Find a button that is not visible | menu ☰ at the right end of the toolbar |
 | Calculate from keyboard | Ctrl+Enter |
+| Open this guide | button *Help* (question mark, above the output) |

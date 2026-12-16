@@ -4,12 +4,17 @@ set -euo pipefail
 # Change to this script's directory
 cd "$(dirname "$0")"
 
-python3 -m venv .venv
-source .venv/bin/activate
-pip install --upgrade pip
+# Another Python than python3:  PYTHON=python3.13 ./build.sh
+PY="${PYTHON:-python3}"
+"$PY" -c 'import sys; sys.exit(not (3, 12) <= sys.version_info[:2] <= (3, 14))' || {
+  echo "Python 3.12, 3.13 or 3.14 is needed (CoolProp), found: $("$PY" --version 2>&1)"; exit 1; }
 
-pip install pyinstaller
-pip install -r requirements.txt
+"$PY" -m venv --clear .venv
+source .venv/bin/activate
+pip install --upgrade pip -c requirements-lock.txt
+
+pip install pyinstaller -c requirements-lock.txt
+pip install -r requirements.txt -c requirements-lock.txt
 
 python -m PyInstaller \
   --clean \

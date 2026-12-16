@@ -47,8 +47,10 @@ def create_server(start_port: int = DEFAULT_PORT, tries: int = MAX_PORT_TRIES, a
             continue
         try:
             return make_server(HOST, port, application or app, threaded=True)
-        except OSError:
-            continue  # taken between the check and bind(), or not allowed
+        except (OSError, SystemExit):
+            # Taken without answering, or not allowed (Windows reserves
+            # port ranges). Werkzeug turns the OSError into sys.exit(1).
+            continue
     raise RuntimeError(
         f"EngiPad could not find a free port between {start_port} and {last_port} "
         f"on {HOST}. Close other programs and try again."

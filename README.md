@@ -8,6 +8,7 @@ Free, open-source calculation notebook for engineers: physical units, symbolic m
 - Symbolic math: derivatives, integrals, equations, sums, products, limits; `simplify`, `expand`, `factor`; `assume(T > 0)` for positive variables
 - Your own functions (`f(x) = x^2 + 1`), comparisons and checks (`σ <= σ_zul | MPa` gives *180 MPa ≤ 235 MPa ⇒ true*), `if`, `min`, `max`, rounding
 - Vectors, matrices and plots; a matrix can be typed over several lines
+- **State diagrams:** `plot_xy` draws T-s, h-s, p-h and p-v diagrams with the saturation curve and calculated changes of state (CoolProp)
 - Results typeset with MathJax while you type (optional live update); MathJax and the fonts are part of the program, nothing is loaded from the internet
 - **Worksheets:** several named sheets in one file that read each other's values (`Loads::F`)
 - **Undo/Redo:** buttons and `Ctrl+Z`/`Ctrl+Y` for the whole workbook (also sheet add/delete/rename), usable on tablets
@@ -29,9 +30,13 @@ Everything runs in the browser (Python compiled to WebAssembly with [Pyodide](ht
 
 ## Download
 
-[Download for Windows (.exe)](https://github.com/prfpeste/EngiPad/releases/download/v1.1.6.1/EngiPad-1.1.6.1-windows-x86_64.exe)
+[Download for Windows (.exe)](https://github.com/prfpeste/EngiPad/releases/download/v1.2.0/EngiPad-1.2.0-windows-x86_64.exe)
 
-[Download for Linux (.AppImage)](https://github.com/prfpeste/EngiPad/releases/download/v1.1.6.1/EngiPad-1.1.6.1-linux-x86_64.AppImage)
+[Download for Linux (.AppImage)](https://github.com/prfpeste/EngiPad/releases/download/v1.2.0/EngiPad-1.2.0-linux-x86_64.AppImage)
+
+The Windows file is an installer and needs no administrator rights. It is not code-signed, so Windows may show "unknown publisher". The Linux file has to be made executable first (`chmod +x EngiPad-1.2.0-linux-x86_64.AppImage`).
+
+To check a download, compare it with [SHA256SUMS](https://github.com/prfpeste/EngiPad/releases/download/v1.2.0/SHA256SUMS): `sha256sum -c SHA256SUMS --ignore-missing` on Linux, `Get-FileHash` in the Windows PowerShell.
 
 ## Screenshots
 
@@ -39,6 +44,11 @@ Everything runs in the browser (Python compiled to WebAssembly with [Pyodide](ht
 Fluid properties from CoolProp, solve, a sketch in the output
 
 ![Heat exchanger calculation with CoolProp fluid properties](images/SC1.png)
+
+### Thermodynamics – refrigeration cycle
+Fluid properties from CoolProp, heating capacity and COP, p-h diagram with the saturation curve and the calculated changes of state
+
+![Refrigeration cycle with R134a and its p-h diagram](images/SC6.png)
 
 ### Fluid mechanics – laminar pipe flow
 Definite integral with units, own function, laminar check, plot
@@ -76,12 +86,14 @@ The complete guide (input syntax, units, worksheets, settings, printing and expo
 - Special functions `erf`, `erfc`, `besselj`, `bessely`, `besseli`, `besselk` (also in plots, without SciPy)
 - Comparisons `< > <= >= == !=` with unit checking, `if(condition, a, b)`, `min`, `max`, `round`, `floor`, `ceil`, `sign`, percent display with `| %`
 - Vectors and matrices: `vec`, `mat`, `det`, `inv`, `dot`, `cross`, `eigenvals`, indexing from 1 like `v[1]`, `A[2][1]`, `sol[1]`, one unit for a whole vector (`vec(20, 40, 60)'degC`), results with units and `| unit`, …
+- Roots of any degree with `root(x, n)`
 - Tables: `interp(x, y, value)` and `interp2(...)` (linear interpolation with units, no extrapolation); numerical integration `nintegrate(f, (x, a, b))` with units
 - Statements may continue over several lines while a bracket is open (e.g. one matrix row per line)
 - `nsolve` with units: the start value carries the unit of the unknown (`nsolve(Eq(...), U, 0.5'V)`)
-- Plotting with `plot(f, x, xmin, xmax)`
+- Plotting functions with `plot(f, x, xmin, xmax)` and points with `plot_xy(x, y, …)`: measured values or state diagrams, with units on the axes, logarithmic axes and, with a fluid, the saturation curve and the real isobars, isentropes and isenthalps
 - **Pictures:** `picture("name", width=300, align=left)` shows a PNG (button *Insert image*). The pictures are stored in the saved text file (Base64 blocks at its end), appear in the printout and in the LaTeX export; at most 10 pictures, total size limited by a setting (1–3 MB)
 - **Worksheets:** `##Name` sheets in one text file, tabs below the editor (add, rename by double-click, delete), read-only cross-sheet references `Sheet::var`
+- Line numbers in the editor; built-in help that works without an internet connection
 - **Live update** on Enter (optional) and **Ctrl+Enter** to calculate
 - Text lines (`"bold"`, `'plain'`, spaces preserved) and `#` comments
 - Greek variables and accent notation (`Q__dot`, `Q__bar`, `Q__hat`, `Q__tilde`)
@@ -93,7 +105,7 @@ The complete guide (input syntax, units, worksheets, settings, printing and expo
 
 Expressions are evaluated through a custom recursive-descent parser (`parsing/`) and a small AST-to-SymPy bridge (`mathlib/sympy_bridge.py`) that only ever calls a fixed whitelist of functions (`mathlib/functions.py`). Unknown function names become inert symbolic placeholders rather than being executed. No user input is ever passed to Python's `eval()` or SymPy's `sympify()`/`parse_expr()`.
 
-`plot()` and `nsolve()` are the two places where SymPy turns an expression into Python code (`lambdify`). Both refuse any expression that contains an unknown function name before that happens, so a placeholder can never be executed there either. A function defined in the sheet (`f(x) = …`) is stored as a parsed formula, never as text; a call is replaced by that formula through the same parser and whitelist before anything reaches `lambdify`.
+`plot()`, `nsolve()` and `nintegrate()` are the places where SymPy turns an expression into Python code (`lambdify`). All of them refuse any expression that contains an unknown function name before that happens, so a placeholder can never be executed there either. `plot_xy()` only draws numbers. A function defined in the sheet (`f(x) = …`) is stored as a parsed formula, never as text; a call is replaced by that formula through the same parser and whitelist before anything reaches `lambdify`.
 
 The output is HTML-escaped: text from the input (comments, error messages) is shown as text and is never interpreted as HTML by the browser.
 
@@ -105,14 +117,16 @@ The bundled `run.py` binds to `127.0.0.1` by default — if you expose this on a
 
 ## Requirements
 
-- Python 3
-- Python packages: see `requirements.txt` (`Flask`, `Jinja2`, `sympy`, `matplotlib`, `numpy`, `coolprop`). CoolProp is pinned to 6.8.0 (it loads much faster than newer versions) and is optional at run time: without it only `prop` and `haprop` are unavailable
+- Python 3.12, 3.13 or 3.14
+- Python packages: see `requirements.txt` (`Flask`, `Jinja2`, `sympy`, `matplotlib`, `numpy`, `coolprop`). CoolProp is pinned to 7.2.0 (the version of the web build; 8.x takes about three times as long to load) and is optional at run time: without it only `prop` and `haprop` are unavailable
 - MathJax 3 and the fonts Inter and JetBrains Mono are included in `static/vendor/`; no CDN is used
 - For running the test suite: see `requirements-dev.txt` (`pytest`); the browser tests additionally need `playwright` with Chromium and are skipped without it
 
 ```bash
 pip install -r requirements.txt
 ```
+
+To get exactly the versions EngiPad was tested with: `pip install -r requirements.txt -c requirements-lock.txt`.
 
 ## Running from source
 
@@ -153,3 +167,4 @@ Included third-party files (`static/vendor/`, each with its license file):
 - Fonts [Inter](https://rsms.me/inter/) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), SIL Open Font License 1.1
 
 Fluid properties are calculated by [CoolProp](http://www.coolprop.org) (MIT licence), installed as a Python package and included in the downloads.
+

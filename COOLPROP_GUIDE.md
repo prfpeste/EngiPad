@@ -108,7 +108,7 @@ Use CoolProp's English fluid names, written as one word without special characte
 | Common | `Water`, `Air`, `Nitrogen`, `Oxygen`, `Hydrogen`, `Helium`, `Argon`, `CO2` (or `CarbonDioxide`), `Ammonia` (or `NH3`), `Methane`, `Ethane`, `Propane`, `nButane`, `IsoButane`, `Ethanol`, `Methanol` |
 | Refrigerants | `R134a`, `R32`, `R125`, `R410A`, `R404A`, `R407C`, `R22`, `R1234yf`, `R1234zeE`, `R290` (propane), `R600a` (isobutane), `R717` (ammonia), `R744` (CO₂) |
 
-EngiPad uses CoolProp 6.8.0, which knows 124 pure and pseudo-pure fluids. The complete list is on the [CoolProp website](http://www.coolprop.org/fluid_properties/PurePseudoPure.html#list-of-fluids). Names that contain a hyphen or brackets there have an alias without them (`n-Butane` → `nButane`, `R1234ze(E)` → `R1234zeE`).
+EngiPad uses CoolProp 7.2.0, which knows 124 pure and pseudo-pure fluids. The complete list is on the [CoolProp website](http://www.coolprop.org/fluid_properties/PurePseudoPure.html#list-of-fluids). Names that contain a hyphen or brackets there have an alias without them (`n-Butane` → `nButane`, `R1234ze(E)` → `R1234zeE`).
 
 `Air` is dry air treated as one substance. For air with water vapour use `haprop`.
 
@@ -180,6 +180,19 @@ q = nintegrate(prop(c_p, T, t, p, 1'bar, Water), (t, 20'degC, 80'degC)) | kJ/kg
 
 Results: 120.21 °C and 251.05 kJ/kg.
 
+**State diagrams.** `plot_xy` draws the states of a process with the saturation curve of the fluid, in a T-s, h-s, p-h or p-v diagram, and calculates the isobars, isentropes and throttling lines between them:
+
+```text
+p_u = 1'bar ; p_o = 10'bar ; T_a = 20'degC ; T_c = 1000'degC
+s_a = prop(s, T, T_a, p, p_u, Air)
+s_c = prop(s, T, T_c, p, p_o, Air)
+T_b = prop(T, p, p_o, s, s_a, Air)
+T_d = prop(T, p, p_u, s, s_c, Air)
+plot_xy(vec(s_a, s_a, s_c, s_c) | kJ/(kg*K), vec(T_a, T_b, T_c, T_d) | degC, Air, closed=yes)
+```
+
+This is a Joule (Brayton) process. All details are in the user guide, section [Plots](USER_GUIDE.md#8-plots).
+
 Often there is a direct way that is quicker and clearer: the boiling temperature is `prop(T, p, 2'bar, x, 0, Water)`, and the heat for warming up is the enthalpy difference `prop(h, T, 80'degC, …) - prop(h, T, 20'degC, …)`.
 
 ---
@@ -195,7 +208,7 @@ Often there is a direct way that is quicker and clearer: the boiling temperature
 | *argument 2 must be a name* | A value stands where a name is expected; check the order. |
 | *CoolProp: …* | CoolProp could not calculate this state, e.g. a temperature outside the valid range of the fluid or an input pair it does not support. |
 | *CoolProp gives no value for … at this state* | The quantity is not defined there, e.g. some transport properties inside the two-phase region. |
-| *need the package CoolProp, which is not installed* | Only when EngiPad is run from source without the package: `pip install coolprop==6.8.0`. |
+| *need the package CoolProp, which is not installed* | Only when EngiPad is run from source without the package: `pip install coolprop==7.2.0`. |
 
 ---
 
@@ -203,7 +216,7 @@ Often there is a direct way that is quicker and clearer: the boiling temperature
 
 - **Pure fluids only.** Mixtures with a composition, brines and secondary coolants (CoolProp's incompressible fluids) and the tabular backends are not available.
 - **Trust, but check.** The values are those of CoolProp's reference equations of state. Near the critical point, in the two-phase region and at the edges of a fluid's range, properties can be undefined or less accurate. Compare an unusual value with a table once.
-- **Version.** EngiPad is built with CoolProp **6.8.0**. Compared with the current CoolProp 8.0.0 the twelve newest fluids are missing (some recent refrigerants, chlorine, propylene glycol, tetrahydrofuran, vinyl chloride); 70 property values compared between the two versions agreed to at least eleven digits. The older version is used because it loads in about 0.2 s instead of almost 3 s, and it is loaded for every calculation that uses a property.
-- **Speed.** A sheet that uses `prop` or `haprop` takes about 0.2 s longer per calculation. Sheets without them are not affected: CoolProp is only loaded when it is needed. A plot evaluates the property at 400 points and takes a little under a second.
+- **Version.** The desktop, server and web versions of EngiPad all use CoolProp **7.2.0** (EngiPad up to 1.1.7: 6.8.0 on the desktop and server; in a comparison of about 400 values the largest difference was 0.003 %). The newer CoolProp 8 is not used yet: it takes about three times as long to load, and the library is loaded for every calculation that uses a property. It also contains newer fluid models, so some values differ, mainly the viscosity of some refrigerants and of ammonia (up to about 10 %).
+- **Speed.** A sheet that uses `prop` or `haprop` takes about 0.7 s longer per calculation. Sheets without them are not affected: CoolProp is only loaded when it is needed. A plot evaluates the property at 400 points and takes about a second. `plot_xy` with a saturation curve takes about as long.
 - **Running from source.** `pip install -r requirements.txt` installs CoolProp. Without it EngiPad works normally and only `prop` and `haprop` report that the package is missing.
 - **Licence.** CoolProp is distributed under the MIT licence. If you publish results, please cite CoolProp as described on its website.
