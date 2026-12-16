@@ -2,12 +2,19 @@
 {# Page shared by all versions of EngiPad. templates/index.html (server
     and desktop, Flask) and templates/web.html (web version, Pyodide)
     extend it and fill the blocks below; everything that differs between
-    the versions is in those two files, not in conditions here. -#}
+    the versions is in those two files, not in conditions here.
+
+    Blocks whose default is today's content (a page that does not
+    override them looks exactly as before): title, input_file_tools (file
+    field, New, Open, Save), insert_image_tool, sheet_bar_tools (New
+    sheet), result_tools_start (Help, Print). Empty by default:
+    head_extra, above_result (between status line and result), body_end.
+    A block may call the macro render_blocks() defined below. -#}
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>EngiPad</title>
+  <title>{% block title %}EngiPad{% endblock %}</title>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png') }}?v=2">
 
   <!-- MathJax configuration -->
@@ -38,6 +45,9 @@
                  textasciicircum: '$\\unicode{x5E}$',
                  textasciitilde: '$\\unicode{x7E}$'}{% endraw %}
       },
+      // MathJax 3 only knows "mathjax_ignore" by itself: without this line
+      // "$...$" in a comment would be typeset, and #print-sheets too early.
+      options: {ignoreHtmlClass: 'mathjax_ignore|tex2jax_ignore'},
       chtml: {
         displayAlign: 'left',
         displayIndent: '0em'
@@ -52,14 +62,29 @@
 
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fonts/fonts.css') }}">
 
-  <link rel="stylesheet" href="{{ url_for('static', filename='main.css') }}?v=11">
+  <link rel="stylesheet" href="{{ url_for('static', filename='main.css') }}?v=14">{% block head_extra %}{% endblock %}
 </head>
 <body>
   {% macro render_blocks(blocks) %}
     {% for block in blocks %}
       <div class="formula-block">
         {% for item in block %}
-          {% if item.type == 'latex' %}
+          {% if item.type == 'latex' and item.parts %}
+            {# A line with text or with several formulas: a paragraph that
+               wraps between its parts (core/formatter.py, _line_parts()).
+               tex2jax_ignore on every user text: MathJax must not read
+               "$...$" in a comment as a formula. No "| safe", see below. #}
+            <p class="engi-line{% if not item.parts | selectattr('text', 'defined') | list %} engi-formulas{% endif %}">
+              {%- for part in item.parts -%}
+                {%- if part.gap %}{{ ' ' }}{% endif -%}
+                {%- if part.math is defined -%}
+                  <span class="engi-math{% if loop.nextitem is defined and loop.nextitem.gap == 'wide' %} engi-wide{% endif %}">\(\displaystyle {{ part.math }}\){% if part.tail %}<span class="tex2jax_ignore">{{ part.tail }}</span>{% endif %}</span>
+                {%- else -%}
+                  <span class="engi-text{% if part.bold %} engi-bold{% endif %} tex2jax_ignore">{{ part.text }}</span>
+                {%- endif -%}
+              {%- endfor -%}
+            </p>
+          {% elif item.type == 'latex' %}
             {# No "| safe": the LaTeX string contains user text (comments,
                error messages). Jinja escapes < > & here, the browser turns
                them back into plain text, and MathJax reads exactly the same
@@ -85,13 +110,13 @@
         <span class="col-title">Input</span>
 
         <div class="toolbar">
-          <input type="file" id="file-input" accept=".txt,.calc,.dat,.cfg,*/*" style="display:none" />
+{% block input_file_tools %}          <input type="file" id="file-input" accept=".txt,.calc,.dat,.cfg,*/*" style="display:none" />
 
           <button type="button" class="tool-btn" id="new-calc-btn" data-icon="new_file" title="New calculation (empty sheet)"></button>
           <button type="button" class="tool-btn" data-icon="open" title="Open file" onclick="document.getElementById('file-input').click();"></button>
           <button type="button" class="tool-btn" data-icon="save" title="Save" onclick="saveFile();"></button>
 
-          <span class="tool-divider"></span>
+          <span class="tool-divider"></span>{% endblock %}
 
           <button type="button" class="tool-btn" id="undo-btn" data-icon="undo" title="Undo (Ctrl+Z)" disabled></button>
           <button type="button" class="tool-btn" id="redo-btn" data-icon="redo" title="Redo (Ctrl+Y)" disabled></button>
@@ -160,6 +185,7 @@
               <div class="chip-grid">
                 <button type="button" onclick="insertSnippet('^()', 1);" title="Power: type the base, then this button, then the exponent">xʸ</button>
                 <button type="button" onclick="insertSnippet('sqrt()', 1);">√x</button>
+                <button type="button" onclick="insertSnippet('root(, )', 3);" title="y-th root: root(x, y), e.g. root(8, 3) = 2">ʸ√x</button>
                 <button type="button" onclick="insertSnippet('abs()', 1);">|x|</button>
                 <button type="button" onclick="insertSnippet('exp()', 1);">exp(x)</button>
                 <button type="button" onclick="insertSnippet('ln()', 1);">ln(x)</button>
@@ -248,13 +274,14 @@
             <div class="dropdown-panel" data-panel>
               <p class="panel-title">Plot</p>
               <div class="chip-grid">
-                <button type="button" onclick="insertSnippet('plot( , x, -5, 5)', 12);">2D plot</button>
+                <button type="button" onclick="insertSnippet('plot( , x, -5, 5)', 12);">2D plot f(x)</button>
+                <button type="button" onclick="insertSnippet('plot_xy(vec( ), vec( ))', 11);" title="Points of two vectors, e.g. a state diagram">2D plot x,y</button>
               </div>
             </div>
           </div>
 
-          <input type="file" id="image-input" accept="image/png" style="display:none" />
-          <button type="button" class="tool-btn" id="image-btn" data-icon="image_plus" title="Insert image (PNG)" data-collapsible></button>
+{% block insert_image_tool %}          <input type="file" id="image-input" accept="image/png" style="display:none" />
+          <button type="button" class="tool-btn" id="image-btn" data-icon="image_plus" title="Insert image (PNG)" data-collapsible></button>{% endblock %}
 
           <span class="tool-divider"></span>
 
@@ -274,6 +301,13 @@
                 <span class="setting-control">
                   <input type="text" inputmode="numeric" id="fontsize-input" name="font_size" form="calc-form" value="{{ font_size }}">
                   <span class="setting-suffix">px</span>
+                </span>
+              </label>
+              <label class="setting-row" for="linespacing-input" title="Line spacing of the editor (input side only), in percent of the original spacing ({{ line_spacing_min }}-{{ line_spacing_max }} %)">
+                <span>Line spacing</span>
+                <span class="setting-control">
+                  <input type="text" inputmode="numeric" id="linespacing-input" name="line_spacing" form="calc-form" value="{{ line_spacing }}" data-default="{{ line_spacing_default }}" data-min="{{ line_spacing_min }}" data-max="{{ line_spacing_max }}" data-base="{{ editor_base_line_height }}">
+                  <span class="setting-suffix">%</span>
                 </span>
               </label>
               <label class="setting-row" for="unitfontsize-input">
@@ -329,10 +363,15 @@
         </div>
       </header>
 
-      <form {% block form_attributes %}{% endblock %}id="calc-form" class="editor-wrap" style="font-size: {{ font_size_px }}px;">
+      <form {% block form_attributes %}{% endblock %}id="calc-form" class="editor-wrap" style="font-size: {{ font_size_px }}px; --editor-line-height: {{ editor_line_height }};">
         <!-- The textarea shows ONE sheet (static/editor.js); the whole
              workbook (all sheets as one text) travels in the hidden field. -->
-        <textarea id="code-textarea" spellcheck="false" data-active="{{ active_sheet }}">{{ code }}</textarea>
+        <div class="editor-box">
+          <!-- Line numbers of the sheet shown (static/editor.js,
+               updateLineNumbers); counted like "Error in line n". -->
+          <div class="line-numbers" id="line-numbers" aria-hidden="true"></div>
+          <textarea id="code-textarea" spellcheck="false" data-active="{{ active_sheet }}">{{ code }}</textarea>
+        </div>
         <input type="hidden" name="code" id="workbook-field" value="">
         <input type="hidden" name="active_sheet" id="active-sheet-field" value="{{ active_sheet }}">
         <!-- Names of the loaded images (the images themselves stay in the
@@ -342,7 +381,7 @@
       </form>
 
       <div class="sheet-bar" id="sheet-bar">
-        <button type="button" class="tool-btn" id="new-sheet-btn" data-icon="new_sheet" title="New sheet"></button>
+{% block sheet_bar_tools %}        <button type="button" class="tool-btn" id="new-sheet-btn" data-icon="new_sheet" title="New sheet"></button>{% endblock %}
         <div class="sheet-tabs" id="sheet-tabs"></div>
       </div>
     </section>
@@ -353,24 +392,25 @@
         <span class="col-title">Result</span>
 
         <div class="toolbar">
-          <button type="button" class="tool-btn" data-icon="print" title="Print / save as PDF" onclick="window.print();"></button>
+{% block result_tools_start %}          <a class="tool-btn" id="help-btn" data-icon="help" title="Help: user guide (opens in a new tab)" href="{{ url_for('static', filename='help/user_guide.html') }}" target="_blank" rel="noopener"></a>
+          <button type="button" class="tool-btn" data-icon="print" title="Print / save as PDF" onclick="window.print();"></button>{% endblock %}
 {% block export_button %}{% endblock %}
           <div class="dropdown" data-dropdown>
             <button type="button" class="tool-btn" data-icon="info" title="Info" data-trigger></button>
             <div class="dropdown-panel" data-panel>
               <p class="panel-title">EngiPad</p>
               <dl class="info-list">
-                <dt>Version</dt><dd>1.1.6.1</dd>
+                <dt>Version</dt><dd>1.2.0</dd>
                 <dt>Author</dt><dd>Prof. Dr. Peter Stein</dd>
                 <dt>Built with</dt><dd>{% block built_with %}{% endblock %}</dd>
-                <dt>Coding</dt><dd>Claude (Anthropic) </dd>
+                <dt>Coding</dt><dd>Claude (Anthropic)</dd>
               </dl>
             </div>
           </div>
 {% block result_tools_end %}{% endblock %}
         </div>
       </header>
-{% block result_status %}{% endblock %}
+{% block result_status %}{% endblock %}{% block above_result %}{% endblock %}
       <div class="output-wrap">
         <!-- print-frame: on screen invisible wrapper (display: contents);
              when printing, its header row (the sheet name) repeats on every page. -->
@@ -401,6 +441,6 @@
   <script>window.ENGIPAD_IMAGES = {{ image_config | tojson }};</script>
   <script src="{{ url_for('static', filename='pictures.js') }}?v=1"></script>
 {% block shell_scripts %}{% endblock %}
-  <script src="{{ url_for('static', filename='editor.js') }}?v=7"></script>
+  <script src="{{ url_for('static', filename='editor.js') }}?v=11"></script>{% block body_end %}{% endblock %}
 </body>
 </html>

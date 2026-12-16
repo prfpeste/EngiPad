@@ -155,14 +155,14 @@ def _render_binary_op(node: BinaryOp, parent_prec: int, known_vars: frozenset[st
     if node.op == "/":
         # \frac{...}{...} instead of "a / b": the fraction bar already
         # groups unambiguously, so parent_prec=0 for numerator/
-        # denominator (no unnecessary inner parentheses) and NO
-        # _wrap_if_needed at the end (a fraction never needs outer
-        # parentheses, it's already visually self-contained -- this also
-        # resolves the associativity question for a/b/c ->
-        # \frac{\frac{a}{b}}{c}).
+        # denominator (no unnecessary inner parentheses). As a factor or
+        # term a fraction needs no outer parentheses either, it's
+        # visually self-contained -- this also resolves the
+        # associativity question for a/b/c -> \frac{\frac{a}{b}}{c}.
+        # Only as the BASE of a power it does (see _wrap_fraction()).
         numerator = _render(node.left, 0, known_vars)
         denominator = _render(node.right, 0, known_vars)
-        return rf"\frac{{{numerator}}}{{{denominator}}}"
+        return _wrap_fraction(rf"\frac{{{numerator}}}{{{denominator}}}", parent_prec)
 
     left = _render(node.left, prec, known_vars)
 
@@ -265,7 +265,7 @@ def _render_unit(node: Node, parent_prec: int) -> str:
         if node.op == "/":
             numerator = _render_unit(node.left, 0)
             denominator = _render_unit(node.right, 0)
-            return rf"\frac{{{numerator}}}{{{denominator}}}"
+            return _wrap_fraction(rf"\frac{{{numerator}}}{{{denominator}}}", parent_prec)
 
         # "*"
         left = _render_unit(node.left, prec)
@@ -332,6 +332,14 @@ def _render_function_call(node: FunctionCall, parent_prec: int, known_vars: froz
     if node.name == "sqrt" and len(node.args) == 1:
         return rf"\sqrt{{{args_latex}}}"
 
+    if node.name == "root" and len(node.args) == 2:
+        # root(x, y) as the y-th root; root(x, 2) as the plain square root.
+        radicand = _render(node.args[0], 0, known_vars)
+        index = node.args[1]
+        if isinstance(index, Number) and index.value in ("2", "2.0"):
+            return rf"\sqrt{{{radicand}}}"
+        return rf"\sqrt[{_render(index, 0, known_vars)}]{{{radicand}}}"
+
     if node.name in _BESSEL_SYMBOLS and len(node.args) == 2:
         # besselj(n, x) as J_n(x), like in the textbooks.
         order = _render(node.args[0], 0, known_vars)
@@ -355,6 +363,12 @@ def _render_function_call(node: FunctionCall, parent_prec: int, known_vars: froz
 
     safe_name = node.name.replace("\\", r"\\").replace("_", r"\_")
     return rf"\operatorname{{{safe_name}}}\left({args_latex}\right)"
+
+
+def _wrap_fraction(text: str, parent_prec: int) -> str:
+    """Parentheses around a fraction that is the base of a power:
+    "(a/b)^n" without them looks like "a^n/b"."""
+    return _wrap_if_needed(text, _POWER_PREC, parent_prec)
 
 
 def _wrap_if_needed(text: str, prec: int, parent_prec: int) -> str:
