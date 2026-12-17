@@ -1,0 +1,43 @@
+# What does NOT belong in the GitHub repository.
+# The repository is this folder (engipad/); files in the folder above it
+# (installer, AppImage, project_state.txt, ...) are never part of it.
+# A leading "/" means: only here, not in subfolders such as docs/.
+
+# exam version: not public
+/exam/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# Results of the build scripts. The web version belongs into docs/:
+# ./update-docs.sh copies dist_web/ there.
+/dist_web/
+/dist_web.zip
+/web_cache/
+/build/
+/dist/
+/installer/
+/.tools/
+/node_modules/
+/EngiPad
+/EngiPad.exe
+/*.spec
+/*.AppImage
+/*.exe
+/SHA256SUMS
+
+# Notes, in case they are put here by mistake
+/project_state.txt
+/UEBERGABE_PRUEFUNGSVERSION.md
+
+# Editors and operating systems
+.idea/
+.vscode/
+*~
+*.swp
+.DS_Store
+Thumbs.db

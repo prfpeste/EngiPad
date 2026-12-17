@@ -1,8 +1,10 @@
+import functools
 import re
 from functools import lru_cache, reduce
 
 import sympy as sp
 from sympy import latex
+from sympy.core.relational import Relational
 from sympy.physics.units import (
     A, J, K, L, N, Pa, R, V, W, atm, bar, cd, centi, hour, kg, km,
     liter, milli, minute, mol, m, ohm, s,
@@ -842,6 +844,137 @@ def substitute_symbols(expr, mapping: dict, opaque: tuple = ()):
     if not getattr(expr, "args", None):
         return expr
     return expr.func(*[substitute_symbols(arg, mapping, opaque) for arg in expr.args])
+
+
+def _map_expressions(value, change):
+    """`change` applied to every expression in nested lists/tuples/dicts."""
+    if isinstance(value, dict):
+        return {_map_expressions(k, change): _map_expressions(v, change) for k, v in value.items()}
+    if type(value) in (list, tuple, set):
+        return type(value)(_map_expressions(item, change) for item in value)
+    if isinstance(value, sp.MatrixBase):
+        return value.applyfunc(change)
+    return change(value) if isinstance(value, sp.Basic) else value
+
+
+def protect_units(function):
+    """For SymPy functions with an unknown/variable (solve, integrate, ...).
+
+    They use subs() internally, with the effect described in
+    substitute_symbols(): in "m = solve(Eq(p*V, m*R*T), m)" the unknown
+    m also was the abbreviation inside the unit meter, and the result
+    came with a broken unit ("0^2 kg/m^2" instead of kg). So variables
+    named like a unit get a placeholder during the call. Without such a
+    name, or without units, nothing changes.
+    """
+    @functools.wraps(function)
+    def protected(*args, **kwargs):
+        symbols, units = set(), set()
+
+        def collect(expr):
+            symbols.update(expr.atoms(sp.Symbol))
+            units.update(expr.atoms(Quantity))
+            return expr
+
+        _map_expressions(args, collect)
+        if not units:
+            return function(*args, **kwargs)
+
+        # the base units too: they can appear during the calculation
+        names = {str(unit.abbrev) for unit in units.union(BASE_UNITS)}
+        placeholders = {
+            symbol: sp.Dummy(symbol.name, **symbol.assumptions0)
+            for symbol in symbols if symbol.name in names
+        }
+        if not placeholders:
+            return function(*args, **kwargs)
+
+        originals = {dummy: symbol for symbol, dummy in placeholders.items()}
+        protected_args = _map_expressions(args, lambda e: substitute_symbols(e, placeholders))
+        try:
+            result = function(*protected_args, **kwargs)
+        except Exception as exc:
+            if len(exc.args) == 1 and isinstance(exc.args[0], str):     # a Dummy m is written "_m"
+                text = exc.args[0]
+                for symbol in originals.values():
+                    text = re.sub(rf"(?<!\w)_{re.escape(symbol.name)}(?!\w)", lambda _: symbol.name, text)
+                exc.args = (text,)
+            raise
+        return _map_expressions(result, lambda e: substitute_symbols(e, originals))
+
+    return protected
+
+
+def _unit_of_unknown(left, right, unknown):
+    """Unit (SI base units) the unknown of "left < right" must have so
+    that both sides fit, e.g. second for x*2'm/s > 3'm. None if it
+    cannot be told (not a polynomial in the unknown) or if nothing
+    depends on it (x*F > 0). Raises ValueError if no unit fits."""
+    numerator = sp.fraction(sp.together(convert_to_cached(left - right, BASE_UNITS)))[0]
+    try:
+        terms = sp.Poly(sp.expand(numerator), unknown).terms()
+    except sp.PolynomialError:
+        return None
+
+    units = []
+    for (power,), factor in terms:
+        # other variables without a value count as plain numbers
+        parts = {
+            split_magnitude_unit(substitute_symbols(part, {s: sp.Integer(1) for s in part.atoms(sp.Symbol)}))[1]
+            for part in sp.Add.make_args(sp.expand(factor))
+        }
+        if len(parts) > 1:
+            raise ValueError("The units in the inequality do not fit together.")
+        units.append((power, parts.pop()))
+    if len(units) < 2:
+        return None
+
+    (high, first_unit), (low, second_unit) = units[0], units[1]
+    result = sp.powdenest((second_unit / first_unit) ** sp.Rational(1, high - low), force=True)
+    for power, unit in units[2:]:
+        if sp.simplify(first_unit * result ** (high - power) / unit) != 1:
+            raise ValueError("The units in the inequality do not fit together.")
+    return result
+
+
+@protect_units
+def add_units_to_bounds(solution, comparisons, unknown):
+    """The bounds in the solution of an inequality, with their unit.
+
+    compare_values() removes the units of an open comparison (if() and
+    plot() need plain numbers), so solve(x*2'm/s > 3'm, x) comes back
+    as 3/2 < x, in SI base units. comparisons: the (left, right) sides
+    with units."""
+    if not isinstance(unknown, sp.Symbol) or not isinstance(solution, (Relational, sp.And, sp.Or)):
+        return solution
+
+    found = {
+        unit for left, right in comparisons
+        if (left - right).has(Quantity)
+        and (unit := _unit_of_unknown(left, right, unknown)) is not None
+    }
+    if len(found) > 1:
+        raise ValueError("The units in the inequalities do not fit together.")
+    if not found or found == {sp.Integer(1)}:
+        return solution
+    unit = found.pop()
+
+    relations = solution.atoms(Relational)
+    if any(unknown not in r.args or all(side.has(unknown) for side in r.args) for r in relations):
+        return solution     # not solved for the unknown (F*x > 3, sign of F not known)
+
+    def with_unit(part):
+        if isinstance(part, (sp.And, sp.Or)):
+            # without "x < oo", which says nothing
+            finite = [arg for arg in part.args
+                      if not (isinstance(arg, Relational) and any(s.is_infinite for s in arg.args))]
+            if len(finite) == 1:
+                return with_unit(finite[0])
+            return part.func(*[with_unit(arg) for arg in finite or part.args], evaluate=False)
+        sides = [s if s == unknown or s == 0 or s.is_infinite else s * unit for s in part.args]
+        return part.func(*sides, evaluate=False)
+
+    return with_unit(solution)
 
 
 def require_comparable(what: str, values) -> None:

@@ -294,8 +294,13 @@ def _format_value_with_unit_and_symbols(val, ctx, rel_tol: float = 1e-4) -> str:
     if quantity_part != 1:
         parts.append(format_scalar_with_unit(quantity_part, rel_tol=rel_tol))
 
-    for factor in symbol_factors:
-        parts.append(_sympy_value_to_latex_via_own_parser(factor, ctx))
+    # As ONE product, so that the renderer sets the parentheses:
+    # x*(x + 1), (a + b)/(a - b). A sum on its own has none there.
+    product = sp.Mul(*symbol_factors)
+    product_latex = _sympy_value_to_latex_via_own_parser(product, ctx)
+    if parts and isinstance(product, sp.Add):
+        product_latex = rf"\left({product_latex}\right)"
+    parts.append(product_latex)
 
     return r" \cdot ".join(parts) if parts else format_scalar_with_unit(val, rel_tol=rel_tol)
 
@@ -375,6 +380,36 @@ def _value_in_desired_unit(val, desired_unit, rel_tol):
     return rf"{mag_str}\,{wrap_unit_latex(unit_latex)}"
 
 
+_RELATION_LATEX = {
+    sp.StrictLessThan: "<", sp.StrictGreaterThan: ">", sp.LessThan: r"\le",
+    sp.GreaterThan: r"\ge", sp.Equality: "=", sp.Unequality: r"\neq",
+}
+
+
+def _inequality_to_latex(val, desired_unit, ctx, rel_tol):
+    """Result of solve() for an inequality with units: 1.5 s < x."""
+    if isinstance(val, (sp.And, sp.Or)):
+        sign = r" \wedge " if isinstance(val, sp.And) else r" \vee "
+        parts = []
+        # "1 m < x and x < 3 m", but "x < -3 m or 3 m < x"
+        for arg in sorted(val.args, key=lambda a: bool(getattr(a.args[0], "is_Symbol", False)),
+                          reverse=isinstance(val, sp.Or)):
+            text = _inequality_to_latex(arg, desired_unit, ctx, rel_tol)
+            parts.append(rf"\left({text}\right)" if isinstance(arg, (sp.And, sp.Or)) else text)
+        return sign.join(parts)
+
+    sides = []
+    for side in val.args:
+        if not side.has(*UNIT_VALUES):
+            sides.append(_sympy_value_to_latex_via_own_parser(side, ctx) if side.is_finite is not False
+                         else latex(side))
+        elif desired_unit is not None:
+            sides.append(_value_in_desired_unit(side, desired_unit, rel_tol))
+        else:
+            sides.append(_format_value_with_unit_and_symbols(side, ctx, rel_tol=rel_tol))
+    return f"{sides[0]} {_RELATION_LATEX[val.func]} {sides[1]}"
+
+
 def _matrix_to_latex(val, desired_unit, ctx, rel_tol):
     """A vector/matrix of numbers or quantities.
 
@@ -445,6 +480,9 @@ def format_computation_result(var, raw_expr, expr_sym, val, desired_unit, symbol
         mag_with_unit = r"\text{true}" if val is sp.true else r"\text{false}"
     elif isinstance(val, sp.MatrixBase):
         mag_with_unit = _matrix_to_latex(val, desired_unit, ctx, rel_tol)
+    elif isinstance(val, (Relational, sp.And, sp.Or)) and val.has(*UNIT_VALUES) \
+            and not isinstance(val, sp.Equality):
+        mag_with_unit = _inequality_to_latex(val, desired_unit, ctx, rel_tol)
     elif desired_unit is not None:
         mag_with_unit = _value_in_desired_unit(val, desired_unit, rel_tol)
     else:

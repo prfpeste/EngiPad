@@ -59,6 +59,7 @@ from mathlib.units import (
     UNIT_NS,
     UNIT_VALUES,
     check_addition_dimensions,
+    add_units_to_bounds,
     compare_values,
     require_dimensionless,
     require_same_dimension,
@@ -503,6 +504,16 @@ def ast_to_sympy(node: Node, var_ns: dict, user_vars: set, mode: str = "numeric"
                 )
             elif node.name in DIMENSION_MATCHING_FUNCTIONS:
                 args = require_same_dimension(node.name, args)
+
+        if mode == "numeric" and node.name in ("solve", "csolve") and len(args) == 2:
+            equations = node.args[0].items if isinstance(node.args[0], ListLiteral) else [node.args[0]]
+            comparisons = [
+                tuple(ast_to_sympy(side, var_ns, user_vars, mode) for side in (item.left, item.right))
+                for item in equations if isinstance(item, Comparison)
+            ]
+            if comparisons:
+                unknown = args[1][0] if isinstance(args[1], list) and len(args[1]) == 1 else args[1]
+                return add_units_to_bounds(func(*args), comparisons, unknown)
 
         if func is not None and callable(func):
             return func(*args)

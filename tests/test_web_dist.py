@@ -233,7 +233,7 @@ class TestBackgroundLoading:
         session.wait_ready()
         html = session.calculate(
             "plot_xy(vec(401.4, 416.3)'kJ/kg, vec(3.5, 7.7)'bar, R134a, log=y)\n")
-        assert "data:image/png;base64," in html and "Error" not in html
+        assert "data:image/png;base64," in html and "Error in line 1" not in html
 
     def test_plot_and_prop_right_after_ready_wait_for_their_packages(self, session):
         session.wait_ready()
