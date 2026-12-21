@@ -1,6 +1,6 @@
 # EngiPad – User Guide
 
-EngiPad is a calculation notebook for engineers. You type formulas in a plain text editor on the left; the typeset result (LaTeX via MathJax) appears on the right. EngiPad needs no internet connection: MathJax and the fonts are part of the program. This guide covers everything you can do with it.
+EngiPad is a calculation notebook for engineers. You write directly in the typeset document (LaTeX via MathJax): click a line, edit its input, and the result appears as soon as you leave the line. If you prefer, open the plain text editor on the left with the first button of the toolbar and type the whole sheet there. EngiPad needs no internet connection: MathJax and the fonts are part of the program. The only exception is the optional AI assistant, which is off unless you switch it on (see [AI assistant](#17-ai-assistant)). This guide covers everything you can do with it.
 
 **Contents**
 
@@ -20,20 +20,23 @@ EngiPad is a calculation notebook for engineers. You type formulas in a plain te
 14. [Settings](#14-settings)
 15. [Saving, loading, printing, exporting](#15-saving-loading-printing-exporting)
 16. [Errors and limits](#16-errors-and-limits)
-17. [Quick reference](#17-quick-reference)
+17. [AI assistant](#17-ai-assistant)
+18. [Quick reference](#18-quick-reference)
 
 ---
 
 ## 1. The interface
 
-- **Left:** the editor (your input). The line numbers on its left count the lines of the sheet shown; error messages use the same numbers (*Error in line 3*). The spacing of the lines can be set in [Settings](#14-settings).
-- **Right:** the output (formulas and plots).
-- **Below the editor:** the sheet tabs (see [Worksheets](#12-worksheets-several-sheets-in-one-file)).
+- **Top:** the toolbar across the whole window: the buttons for your input on the left, *Help*, *Print*, *LaTeX export* and *Info* on the right; when the AI assistant is switched on, its button is at the far right.
+- **Middle:** the document: the formulas and plots, where you write (see [Writing in the document](#writing-in-the-document)).
+- **Left, if opened:** the text editor with the whole input as plain text. EngiPad starts with it folded away; the first button of the toolbar brings it in. The line numbers on its left count the lines of the sheet shown; error messages use the same numbers (*Error in line 3*). The spacing of the lines can be set in [Settings](#14-settings).
+- **Bottom:** the sheet tabs (see [Worksheets](#12-worksheets-several-sheets-in-one-file)) and, in the web version, the status line while Python loads.
 
-**Toolbar above the editor**
+**Buttons on the left of the toolbar**
 
 | Button | Function |
 |---|---|
+| Text editor (first button, a framed rectangle) | Fold the text editor away or bring it back; see [Writing in the document](#writing-in-the-document) |
 | New calculation | Start again with one empty sheet; see below |
 | Open | Load a text file into the editor |
 | Save | Download the editor content as a text file |
@@ -47,15 +50,15 @@ EngiPad is a calculation notebook for engineers. You type formulas in a plain te
 | Insert image | Add a PNG picture and insert its `picture(...)` line (see [Pictures](#9-pictures)) |
 | Settings | Rounding, font sizes, timeout, image limit, live update, … (see [Settings](#14-settings)) |
 
-**When the toolbar is too narrow** (a small window, or EngiPad embedded in a narrow page such as a Moodle question), the buttons that no longer fit move, starting from the right, into a menu: the button with three lines (☰) at the right end of the toolbar. Click it to see them one below the other; a button that opens a menu (Greek, Functions, Settings, …) opens it next to the list. *New calculation*, *Open*, *Save*, *Undo*, *Redo* and *Calculate* always stay in the toolbar. When there is room again, the buttons move back.
+**When the toolbar is too narrow** (a small window, or EngiPad embedded in a narrow page such as a Moodle question), the buttons that no longer fit move, starting from the right, into a menu: the button with three lines (☰) at the end of the input buttons. Click it to see them one below the other; a button that opens a menu (Greek, Functions, Settings, …) opens it next to the list. *New calculation*, *Open*, *Save*, *Undo*, *Redo* and *Calculate* always stay in the toolbar. When there is room again, the buttons move back. On a phone, *Help*, *Print*, *LaTeX export* and *Info* get a second row of their own.
 
-**New calculation.** The first button replaces the whole file (all sheets) by one empty sheet and clears the output. If the editor is not empty, EngiPad asks first. *Undo* brings the previous calculation back. Not to be confused with *New sheet* below the editor, which adds a sheet to the file (see [Worksheets](#12-worksheets-several-sheets-in-one-file)).
+**New calculation.** This button replaces the whole file (all sheets) by one empty sheet and clears the output. If the editor is not empty, EngiPad asks first. *Undo* brings the previous calculation back. Not to be confused with *New sheet* at the bottom of the window, which adds a sheet to the file (see [Worksheets](#12-worksheets-several-sheets-in-one-file)).
 
 **Automatic backup.** EngiPad starts with an empty sheet. Your input (including pictures, as far as the browser storage allows) is kept in the browser while you type: if the page is reloaded, it is brought back. Embedded in a **Moodle question**, every question keeps its own backup: the first view of a question starts empty, *Check* (which reloads the page) brings your own calculation back and calculates it again, another question or a new attempt starts empty. The backups of the last 20 questions are kept. To keep your work for later, save it as a file (*Save*).
 
 **Undo and redo.** The two arrow buttons (between *Save* and *Calculate*) work on the whole file: typing, inserted snippets and pictures, and also adding, deleting and renaming sheets (including the rewritten `Sheet::var` references). They are greyed out when there is nothing to undo or redo. Typing is grouped into sensible steps: a short pause, Enter, pasting, cutting or switching between typing and deleting starts a new step. Switching sheets is not a step; undo shows the sheet in which the change happened. On the keyboard use `Ctrl+Z` for undo and `Ctrl+Y` or `Ctrl+Shift+Z` for redo (`Cmd` on a Mac). Up to 200 steps are kept. The history is not saved in the file; it starts empty after *Open*. It survives *Calculate* and a page reload within the same browser tab, but not closing the tab. A picture stays loaded when its line is undone, so redo brings it back.
 
-**Toolbar above the output**
+**Buttons on the right of the toolbar**
 
 | Button | Function |
 |---|---|
@@ -64,6 +67,25 @@ EngiPad is a calculation notebook for engineers. You type formulas in a plain te
 | LaTeX export | Download a `pdflatex`-ready `.tex` file (a `.zip` if the sheet contains plots or pictures) |
 | Info | Version, author, technology |
 | Quit | Stops the program (only in the local version) |
+
+### Writing in the document
+
+EngiPad starts with the text editor folded away: the document uses the whole width (on a phone the whole height), and you write directly in it:
+
+- **Click** a formula: its line opens as a text field with the input you typed, and you edit it there. All other lines stay typeset.
+- **Arrow up / down** at the first or last line of the field move to the line above or below. A matrix that runs over several lines opens as a whole; the arrows first move inside it.
+- **Leaving a changed line** (arrow keys, a click elsewhere, `Esc`) calculates in the background, even when *Live update* is off. You can type on at once; until the new result is there, the old formula stays, faded. Only the formulas that change are typeset again.
+- **Enter** makes a new line below. Inside an open bracket, Enter continues the statement on the next line instead (as in a matrix).
+- **Backspace** or **Delete** in an empty line deletes the line.
+- **Esc** closes the field. `Ctrl+Enter` calculates at once.
+- **Comments and empty lines** are not shown in the document; two short strokes at the left margin mark where they are. Click the strokes or reach them with the arrow keys to edit them.
+- The buttons for **Greek letters, functions, matrices, plots and pictures** insert at the cursor of the open line; with no line open, they add a new line at the end.
+- **Undo / Redo** (buttons, `Ctrl+Z`, `Ctrl+Y`) work as always, on the whole file; the line you were in opens again afterwards.
+- An empty sheet shows *Click here to start writing.*
+
+The first button of the toolbar opens the text editor on the left and folds it away again. Folding and unfolding keeps your place: the field opens in the line where the cursor of the text editor was, and the text editor's cursor goes to the line you were editing. While the text editor is shown, you type in it and the document is output only, but a click on a formula puts the cursor of the editor in its line. EngiPad remembers in the browser whether the text editor is open; at the first start it is folded away.
+
+Everything you write in the document goes into the same text as the editor: saving, sheets, the automatic backup, printing and the export are the same in both ways of working.
 
 ---
 
@@ -318,6 +340,16 @@ s = root(V, 3) | cm
 Results: a = 3, s = 12.599 cm (the edge of a cube of 2 litres). x may carry a unit, y must be a plain number. The result is the principal root, as in mathematics: `root(-8, 3)` is 1 + 1.732ⅈ, not −2.
 
 Other functions: `sqrt`, `root`, `exp`, `ln`, `log`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `abs`, and for complex numbers `re`, `im`, `conjugate`, `arg`. `abs(x)` is displayed as |x|.
+
+**Logarithms.** `ln(x)` is the natural logarithm, `log(x)` the common logarithm to the base 10 (as in Excel, Mathcad and Calcpad; in Python or MATLAB `log` would be the natural one), and `log(x, b)` the logarithm to the base b:
+
+```text
+a = ln(exp(2))
+b = log(1000)
+c = log(8, 2)
+```
+
+Results: a = 2, b = 3, c = 3.
 
 Special functions: the error function `erf(x)` and `erfc(x)` (for example transient heat conduction, `Θ = erfc(x/(2*sqrt(a*t)))`), and the Bessel functions `besselj(n, x)`, `bessely(n, x)`, `besseli(n, x)`, `besselk(n, x)`, displayed as Jₙ(x), Yₙ(x), Iₙ(x), Kₙ(x). Their arguments must be plain numbers; they can be plotted and used in `nsolve` and `nintegrate`.
 
@@ -718,9 +750,9 @@ A file can contain several sheets, like the tabs of a spreadsheet. Sheets share 
 
 ### 12.1 Working with tabs
 
-Below the editor you find the tabs of the sheets.
+At the bottom of the window you find the tabs of the sheets.
 
-- **New sheet:** the *New sheet* button below the editor. New sheets are called `S1`, `S2`, … . (The *New calculation* button in the toolbar instead starts a new file with one empty sheet.)
+- **New sheet:** the *New sheet* button at the bottom left. New sheets are called `S1`, `S2`, … . (The *New calculation* button in the toolbar instead starts a new file with one empty sheet.)
 - **Switch:** click a tab. The editor shows only that sheet.
 - **Rename:** double-click a tab. Names consist of letters, digits and underscore and must start with a letter or underscore (`Loads`, `Beam_1`).
 - **Delete:** click the × on the selected tab (you are asked to confirm).
@@ -770,7 +802,10 @@ You can edit this text file in any editor; `Save` stores all sheets, `Open` rest
 
 - **Calculate button:** evaluates the whole input.
 - **Ctrl+Enter** (Strg+Enter): same as the button, from the keyboard.
-- **Live update:** if enabled in *Settings* ("Live update (on Enter)"), the output updates in the background every time you press Enter in the editor. This feels fluid on a local installation. On a shared server the default is off to save computation time; you can switch it on yourself.
+- **Live update:** if enabled in *Settings* ("Live update (on Enter)"), the output updates in the background every time you press Enter in the editor, and also when lines disappear or appear without Enter (deleting a line with Backspace or Delete, cutting or pasting several lines; after a short pause, so that holding Backspace calculates once). Typing inside a line does not calculate. This feels fluid on a local installation. On a shared server the default is off to save computation time; you can switch it on yourself.
+- **Writing in the document** (text editor folded away): leaving a changed line always calculates, whatever the live update setting (see [Writing in the document](#writing-in-the-document)).
+
+After an update only the formulas that changed are typeset again; the others stay as they are, and the output does not jump.
 
 Which setting is the default is configurable by the administrator (environment variable `ENGIPAD_LIVE_DEFAULT=1` or `0`). In the local version, live update is on by default.
 
@@ -792,7 +827,8 @@ Open the Settings menu (gear icon). The values are applied when the output is up
 | Print/export all sheets | Off: print and export only the shown sheet. On: all sheets, each on a new page | off |
 | Timeout (s) | Maximum computation time per update, 1–30 s | 10 |
 | Image limit (MB) | Total size of all pictures in the file: 1, 2 or 3 MB. One picture may use a fifth of it. Applies when you add pictures. | 1 |
-| Live update (on Enter) | See [Section 13](#13-calculating-button-ctrlenter-live-update) | depends |
+| Live update (on Enter) | For the text editor, see [Section 13](#13-calculating-button-ctrlenter-live-update). Writing in the document always calculates. | depends |
+| Enable AI assistant | Shows the button of the AI assistant; see [Section 17](#17-ai-assistant). Off: nothing is sent anywhere. Applies at once. | off |
 
 Invalid values fall back to the default (the field keeps your input). Values are limited to a sensible range.
 
@@ -833,7 +869,74 @@ Invalid values fall back to the default (the field keeps your input). Values are
 
 ---
 
-## 17. Quick reference
+## 17. AI assistant
+
+EngiPad has an optional AI assistant. It answers questions about EngiPad, writes calculations into your workbook and corrects them; it calculates with EngiPad itself, so it sees the same results and error messages as you. It is **off by default**; as long as it is off, nothing is sent anywhere. It is the only function of EngiPad that uses the internet.
+
+You need your own access to an AI provider: an *API key* from the provider, or a model running on your own computer. Any costs are charged by the provider to your account. The exam version of EngiPad has no AI assistant at all.
+
+### 17.1 Switching it on
+
+- *Settings* → *Enable AI assistant*. A button appears at the far right of the toolbar; it opens and closes the assistant's panel on the right. Switching the assistant off hides button and panel again.
+- An address with `?ai=0` (for example `index.html?ai=0`) shows neither the setting nor the button, e.g. for the pages of a course. This hides the assistant, it does not lock it: whoever opens the address without `?ai=0` can switch it on.
+- **In Moodle**, a link to the resource (`…/mod/resource/view.php?id=…&ai=0`) does not work: Moodle does not pass the parameter on to EngiPad. Link the file itself instead: set the display of the resource to *Open* once, click it, copy the address that ends in `…/index.html` from the address bar and add `?ai=0`.
+
+### 17.2 Connecting to a provider
+
+Click *Connection* in the panel and fill in:
+
+| Field | Meaning |
+|---|---|
+| Format | *OpenAI-compatible* (Google Gemini, OpenAI, Ollama, LM Studio and many others) or *Anthropic* (Claude) |
+| Address | the provider's address for programs (API), see the table below |
+| Key | your API key; empty for a model on your own computer |
+| Model | the model's name; *Load models* asks the provider for its list |
+
+*Test connection* sends one short question; *Save* keeps the connection. Examples of addresses:
+
+| Provider | Format | Address |
+|---|---|---|
+| Google Gemini (key from Google AI Studio) | OpenAI-compatible | `https://generativelanguage.googleapis.com/v1beta/openai/` |
+| OpenAI | OpenAI-compatible | `https://api.openai.com/v1/` |
+| Anthropic (Claude) | Anthropic | `https://api.anthropic.com/v1/` |
+| Ollama on this computer | OpenAI-compatible | `http://localhost:11434/v1/` |
+| LM Studio on this computer | OpenAI-compatible | `http://localhost:1234/v1/` |
+
+- The address must start with `https://`; `http://` is accepted only for a model on this computer.
+- Model names change often; use *Load models* rather than typing one from memory. Small, fast models are often good enough and cheaper.
+- *Save profile …* writes format, address and model to a file (never the key); *Open profile …* fills the form from such a file, e.g. one that a colleague gives you. Nothing is saved until you press *Save*: check the address first, and enter your key for it.
+- In the **web version and on a server** the requests go straight from your browser to the provider. That works only with providers that allow requests from web pages; Google Gemini and Anthropic do. Otherwise you get a message saying so; the desktop version sends the requests itself and has no such limit.
+
+### 17.3 Where your key is kept
+
+- **Desktop version:** in a file in your user folder (Windows `%APPDATA%\EngiPad\ai.json`, Linux `~/.config/engipad/ai.json`, macOS `~/Library/Application Support/EngiPad/ai.json`), readable only by you on Linux and macOS. The key never goes back to the browser, never into an EngiPad file, an export or a printout. *Remove key* deletes it.
+- **Web version and server:** in your browser, for this tab only: closing the tab forgets it. With *Remember the key in this browser* it is kept after that, too. Other pages from the same address could read a remembered key (on GitHub Pages: every project of the same user; in Moodle: every file on the Moodle server), so do not remember it on a shared computer. EngiPad's own server never gets the key.
+- A key belongs to its address: saving another address drops the key.
+
+### 17.4 Working with the assistant
+
+- Ask in any language; the assistant answers in the language of your last message. *Send* (or Enter) sends, Shift+Enter starts a new line, *Stop* breaks off an answer, *Clear* starts a new conversation.
+- The assistant reads your workbook only when your question needs it. It can replace, insert and delete lines and add a sheet; it cannot delete or rename sheets. You stay on your sheet while it works.
+- Below its answer a box says what it did (*Sheet S1: line 1 replaced by 8 lines.*); a click shows the line.
+- Its changes are **marked**: changed lines in yellow, deleted lines struck through (in the document), a mark at the line numbers of the text editor and a dot on the sheet tab. A bar above the document says where; *Accept* removes the marks.
+- **Undo** takes back all changes of one answer in one step.
+- The conversation stays in this tab (also when you calculate or reload) and is gone when you close the tab; it is never saved in a file.
+- **Check what the assistant writes.** It can misread a task, choose a wrong formula or assumption, or make up a value; EngiPad checks units and syntax, not the engineering.
+
+### 17.5 What is sent to the provider
+
+- With every request: the conversation of this tab and EngiPad's language reference (`static/ai/reference.md`: the rules of the input language, sent each time because the providers keep nothing between requests).
+- Your workbook only when the assistant reads it: the text of the sheets and their results. Pictures are not sent.
+- Read the terms of your provider before you use it. Free access often allows the provider to use what you send to improve its products, possibly read by people; paid access usually excludes this. Some providers require you to be 18 or older. Do not send confidential or personal data unless your provider's terms allow it.
+
+### 17.6 Improving the assistant
+
+- The language reference is a plain text file (Markdown, English): `static/ai/reference.md`. If you run EngiPad from source or host the web version yourself, you can extend it, e.g. with the conventions of your course. The test `tests/test_ai_reference.py` checks that every example in it still calculates.
+- `tools/ai_benchmark.py` lets the assistant solve exercises with known solutions and grades the results, to compare models or versions of the reference; how to run it is described in `BUILDING.md` in the source code.
+
+---
+
+## 18. Quick reference
 
 | I want to … | Input |
 |---|---|
@@ -852,6 +955,7 @@ Invalid values fall back to the default (the field keeps your input). Values are
 | Variable is positive | `assume(T > 0)` |
 | Power without the `^` key | button *xʸ* (first in *Functions*) |
 | Square root / y-th root | `sqrt(x)`, `root(x, 3)` |
+| Logarithm: natural / base 10 / base b | `ln(x)`, `log(x)`, `log(x, b)` |
 | Percent as a value | `M_p <= 40'%` |
 | Reciprocal unit | `k = 1/t \| 1/s` |
 | Solve and pick a solution | `s = solve(Eq(x^2-4, 0), x)` then `s[1]` |
@@ -876,6 +980,9 @@ Invalid values fall back to the default (the field keeps your input). Values are
 | Value from another sheet | `Sheet::var` |
 | New sheet in a text file | `##Name` |
 | Start again with an empty sheet | button *New calculation* (first in the toolbar) |
-| Find a button that is not visible | menu ☰ at the right end of the toolbar |
+| Find a button that is not visible | menu ☰ at the end of the input buttons |
+| Write directly in the typeset document | click a formula (the text editor is folded away at the start) |
+| Type the whole sheet as plain text | first button of the toolbar (opens the text editor) |
+| Move between lines in the document | arrow up / down; `Esc` closes the line |
 | Calculate from keyboard | Ctrl+Enter |
-| Open this guide | button *Help* (question mark, above the output) |
+| Open this guide | button *Help* (question mark, right side of the toolbar) |

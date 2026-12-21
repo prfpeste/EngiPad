@@ -6,8 +6,10 @@ import sys
 import threading
 from urllib.parse import urlsplit
 
-from flask import Flask, Response, abort, render_template, request
+from flask import Flask, Response, abort, jsonify, render_template, request, stream_with_context
 
+import ai_proxy
+from core import ai_view
 from core import request_options as options
 from core.engine import evaluate_code
 from core.workbook import evaluate_workbook
@@ -74,6 +76,24 @@ MAX_REQUEST_BYTES = 6 * 1024 * 1024
 # service for everybody.
 _LOCAL_ADDRESSES = ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 _LOCAL_HOSTNAMES = ("127.0.0.1", "localhost", "::1")
+
+
+def _local_request_ok(app, token_header: str) -> bool:
+    """The three checks of every local-only route (Quit, AI assistant):
+    the request comes from this machine, the Host header is a local name
+    (DNS rebinding protection) and the per-start token from the page is
+    present (protects against a foreign web page posting to
+    http://127.0.0.1:5000/...). Aborts with 404 when not running locally."""
+    if not app.config["ENGIPAD_LOCAL"]:
+        abort(404)
+    if request.remote_addr not in _LOCAL_ADDRESSES:
+        abort(403)
+    if (urlsplit("//" + request.host).hostname or "").lower() not in _LOCAL_HOSTNAMES:
+        abort(403)
+    token = request.headers.get(token_header, "")
+    if not hmac.compare_digest(token.encode(), app.config["SHUTDOWN_TOKEN"].encode()):
+        abort(403)
+    return True
 
 
 def _terminate_children() -> None:
@@ -205,21 +225,7 @@ def create_app():
 
     @app.route("/shutdown", methods=["POST"])
     def shutdown():
-        if not app.config["ENGIPAD_LOCAL"]:
-            abort(404)
-
-        # Three independent checks: request comes from this machine, the
-        # Host header is a local name (DNS rebinding protection) and the
-        # per-start token from the page is present (protects against a
-        # foreign web page posting to http://127.0.0.1:5000/shutdown).
-        if request.remote_addr not in _LOCAL_ADDRESSES:
-            abort(403)
-        if (urlsplit("//" + request.host).hostname or "").lower() not in _LOCAL_HOSTNAMES:
-            abort(403)
-        token = request.headers.get("X-Shutdown-Token", "")
-        if not hmac.compare_digest(token.encode(), app.config["SHUTDOWN_TOKEN"].encode()):
-            abort(403)
-
+        _local_request_ok(app, "X-Shutdown-Token")
         _terminate_children()
         _schedule_exit()
         return Response("EngiPad stopped.", mimetype="text/plain")
@@ -238,7 +244,116 @@ def create_app():
             headers={"Content-Disposition": f"attachment; filename={filename}"},
         )
 
+    _add_ai_routes(app)
     return app
+
+
+# --- AI assistant (ai_proxy.py, static/ai_client.js) --------------------------
+# Desktop: local routes with the same three checks as Quit (header
+# X-EngiPad-Token, the same per-start token). The key stays in the user's
+# config file and never goes back to the browser; the chat is relayed
+# unchanged. Server: only /ai/evaluate (calculating); the browser talks to
+# the provider itself with the user's own key.
+AI_TOKEN_HEADER = "X-EngiPad-Token"
+
+
+def _ai_error(message: str, status: int):
+    response = jsonify({"error": message})
+    response.status_code = status
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def _ai_json():
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
+def _add_ai_routes(app):
+    @app.route("/ai/config", methods=["GET", "POST"])
+    def ai_config():
+        _local_request_ok(app, AI_TOKEN_HEADER)
+        try:
+            if request.method == "POST":
+                data = _ai_json()
+                config = ai_proxy.save_config(data.get("profile"), data.get("key"),
+                                              bool(data.get("remove_key")))
+            else:
+                config = ai_proxy.load_config()
+        except ai_proxy.AIConfigError as exc:
+            return _ai_error(str(exc), 400)
+        except OSError as exc:
+            return _ai_error(f"Cannot write {ai_proxy.config_path()}: {exc.strerror or exc}", 500)
+        response = jsonify(ai_proxy.public_view(config))
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.route("/ai/models", methods=["POST"])
+    def ai_models():
+        _local_request_ok(app, AI_TOKEN_HEADER)
+        data = _ai_json()
+        try:
+            conn = ai_proxy.connection(data.get("profile"), data.get("key"), need_model=False)
+            return jsonify({"models": ai_proxy.list_models(conn)})
+        except ai_proxy.AIConfigError as exc:
+            return _ai_error(str(exc), 400)
+        except ai_proxy.AIUpstreamError as exc:
+            return _ai_error(str(exc), 502)
+
+    @app.route("/ai/test", methods=["POST"])
+    def ai_test():
+        _local_request_ok(app, AI_TOKEN_HEADER)
+        data = _ai_json()
+        try:
+            conn = ai_proxy.connection(data.get("profile"), data.get("key"))
+            return jsonify({"answer": ai_proxy.test_connection(conn)})
+        except ai_proxy.AIConfigError as exc:
+            return _ai_error(str(exc), 400)
+        except ai_proxy.AIUpstreamError as exc:
+            return _ai_error(str(exc), 502)
+
+    @app.route("/ai/chat", methods=["POST"])
+    def ai_chat():
+        _local_request_ok(app, AI_TOKEN_HEADER)
+        try:
+            data = _ai_json()
+            upstream = ai_proxy.open_chat_stream(ai_proxy.saved_connection(), data.get("messages"),
+                                                 data.get("tools"), data.get("system"))
+        except ai_proxy.AIConfigError as exc:
+            return _ai_error(str(exc), 400)
+        except ai_proxy.AIUpstreamError as exc:
+            return _ai_error(str(exc), 502)
+        return Response(stream_with_context(ai_proxy.relay(upstream)),
+                        mimetype="text/event-stream",
+                        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+    @app.route("/ai/evaluate", methods=["POST"])
+    def ai_evaluate():
+        """The workbook as the AI reads it (core/ai_view.py), calculated with
+        the time limit of the settings; nothing leaves the computer here.
+        On the desktop with the token like the other AI routes; on a server
+        open to every page view (step 6b: the browser talks to the provider
+        itself and lets the server calculate, like Calculate does)."""
+        if app.config["ENGIPAD_LOCAL"]:
+            _local_request_ok(app, AI_TOKEN_HEADER)
+        data = _ai_json()
+        try:
+            sheets = ai_view.check_sheets(data.get("sheets"))
+        except ValueError as exc:
+            return _ai_error(str(exc), 400)
+        shown = data.get("shown") if isinstance(data.get("shown"), str) else None
+        only = data.get("only") if isinstance(data.get("only"), str) else None
+        timeout = _parse_timeout_seconds(str(data.get("timeout", ""))) or DEFAULT_TIMEOUT_SECONDS
+        rel_tol = options.parse_precision_to_rel_tol(str(data.get("precision", "")))
+        status, value = run_with_timeout(ai_view.describe_workbook, args=(sheets,),
+                                         kwargs={"rel_tol": rel_tol, "shown": shown, "only": only},
+                                         timeout=timeout)
+        if status == "ok":
+            return jsonify({"text": value})
+        if status == "timeout":
+            return jsonify({"text": f"The calculation took longer than {timeout} s and was stopped "
+                                    "(time limit of the settings)."})
+        return jsonify({"text": f"The calculation failed: {value}"})
 
 
 app = create_app()

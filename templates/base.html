@@ -4,11 +4,23 @@
     extend it and fill the blocks below; everything that differs between
     the versions is in those two files, not in conditions here.
 
+    Page frame (since 1.5.0): a header across the whole width (left: the
+    panel button and the input tools; right: help, print, export, info),
+    the two columns editor | result below it, and a footer (left: the
+    sheets; right: a status line).
+
     Blocks whose default is today's content (a page that does not
-    override them looks exactly as before): title, input_file_tools (file
+    override them looks exactly as before): title, panel_tool (button
+    for the text editor panel, header, far left), input_file_tools (file
     field, New, Open, Save), insert_image_tool, sheet_bar_tools (New
-    sheet), result_tools_start (Help, Print). Empty by default:
-    head_extra, above_result (between status line and result), body_end.
+    sheet, footer), result_tools_start (Help, Print; header, right).
+    Empty by default: head_extra, export_button, result_tools_end (header,
+    right), result_status and above_result (in the result column, above
+    the result), footer_status (footer, right), body_end; the AI
+    assistant: ai_settings (end of the Settings menu), ai_panel_tool
+    (header, far right), side_panel_right (column right of the result),
+    filled only by index.html and web.html (templates/ai_assistant.html),
+    so that the exam has no AI at all.
     A block may call the macro render_blocks() defined below. -#}
 <html lang="en">
 <head>
@@ -62,12 +74,12 @@
 
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fonts/fonts.css') }}">
 
-  <link rel="stylesheet" href="{{ url_for('static', filename='main.css') }}?v=14">{% block head_extra %}{% endblock %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='main.css') }}?v=21">{% block head_extra %}{% endblock %}
 </head>
 <body>
   {% macro render_blocks(blocks) %}
     {% for block in blocks %}
-      <div class="formula-block">
+      <div class="formula-block"{% if block.lines %} data-lines="{{ block.lines[0] }}-{{ block.lines[1] }}"{% endif %}>
         {% for item in block %}
           {% if item.type == 'latex' and item.parts %}
             {# A line with text or with several formulas: a paragraph that
@@ -102,14 +114,18 @@
       </div>
     {% endfor %}
   {% endmacro %}
-  <div class="app">
+  <!-- ===================== HEADER ===================== -->
+  <header class="app-header">
+    <div class="toolbar toolbar-main">
+{% block panel_tool %}          <button type="button" class="tool-btn tool-btn-panel" id="panel-toggle-btn" data-icon="panel_left" title="Hide the text editor" aria-expanded="true"></button>
+          {#- Folded away unless the browser remembers "open" (static/editor.js,
+              initEditorPanel); set here, before the columns are drawn, so the
+              editor does not flash up. In the block: a page without the
+              button (the exam) always shows the editor. -#}
+          <script>try { if (localStorage.getItem('engipad_editor_panel') !== 'open') document.documentElement.setAttribute('data-editor', 'closed'); } catch (e) { document.documentElement.setAttribute('data-editor', 'closed'); }</script>
 
-    <!-- ===================== INPUT ===================== -->
-    <section class="col col-input">
-      <header class="col-header">
-        <span class="col-title">Input</span>
+          <span class="tool-divider"></span>{% endblock %}
 
-        <div class="toolbar">
 {% block input_file_tools %}          <input type="file" id="file-input" accept=".txt,.calc,.dat,.cfg,*/*" style="display:none" />
 
           <button type="button" class="tool-btn" id="new-calc-btn" data-icon="new_file" title="New calculation (empty sheet)"></button>
@@ -353,6 +369,7 @@
                   <input type="checkbox" id="live-update-toggle" data-default="{{ 1 if live_default else 0 }}" style="width: 16px; height: 16px;">
                 </span>
               </label>
+{% block ai_settings %}{% endblock %}
             </div>
           </div>
 
@@ -360,9 +377,33 @@
             <button type="button" class="tool-btn" data-icon="menu" title="More" data-trigger></button>
             <div class="dropdown-panel toolbar-more-panel" data-panel></div>
           </div>
-        </div>
-      </header>
+    </div>
 
+    <div class="toolbar toolbar-end">
+{% block result_tools_start %}          <a class="tool-btn" id="help-btn" data-icon="help" title="Help: user guide (opens in a new tab)" href="{{ url_for('static', filename='help/user_guide.html') }}" target="_blank" rel="noopener"></a>
+          <button type="button" class="tool-btn" data-icon="print" title="Print / save as PDF" onclick="window.print();"></button>{% endblock %}
+{% block export_button %}{% endblock %}
+          <div class="dropdown" data-dropdown>
+            <button type="button" class="tool-btn" data-icon="info" title="Info" data-trigger></button>
+            <div class="dropdown-panel" data-panel>
+              <p class="panel-title">EngiPad</p>
+              <dl class="info-list">
+                <dt>Version</dt><dd>2.0.0</dd>
+                <dt>Author</dt><dd>Prof. Dr. Peter Stein</dd>
+                <dt>Built with</dt><dd>{% block built_with %}{% endblock %}</dd>
+                <dt>Coding</dt><dd>Claude (Anthropic)</dd>
+              </dl>
+            </div>
+          </div>
+{% block result_tools_end %}{% endblock %}
+{% block ai_panel_tool %}{% endblock %}
+    </div>
+  </header>
+
+  <div class="app">
+
+    <!-- ===================== INPUT ===================== -->
+    <section class="col col-input">
       <form {% block form_attributes %}{% endblock %}id="calc-form" class="editor-wrap" style="font-size: {{ font_size_px }}px; --editor-line-height: {{ editor_line_height }};">
         <!-- The textarea shows ONE sheet (static/editor.js); the whole
              workbook (all sheets as one text) travels in the hidden field. -->
@@ -379,37 +420,10 @@
         <input type="hidden" name="image_names" id="image-names-field" value="">
         <input type="hidden" name="images" id="export-images-field" value="">
       </form>
-
-      <div class="sheet-bar" id="sheet-bar">
-{% block sheet_bar_tools %}        <button type="button" class="tool-btn" id="new-sheet-btn" data-icon="new_sheet" title="New sheet"></button>{% endblock %}
-        <div class="sheet-tabs" id="sheet-tabs"></div>
-      </div>
     </section>
 
     <!-- ===================== RESULT ===================== -->
     <section class="col col-result">
-      <header class="col-header">
-        <span class="col-title">Result</span>
-
-        <div class="toolbar">
-{% block result_tools_start %}          <a class="tool-btn" id="help-btn" data-icon="help" title="Help: user guide (opens in a new tab)" href="{{ url_for('static', filename='help/user_guide.html') }}" target="_blank" rel="noopener"></a>
-          <button type="button" class="tool-btn" data-icon="print" title="Print / save as PDF" onclick="window.print();"></button>{% endblock %}
-{% block export_button %}{% endblock %}
-          <div class="dropdown" data-dropdown>
-            <button type="button" class="tool-btn" data-icon="info" title="Info" data-trigger></button>
-            <div class="dropdown-panel" data-panel>
-              <p class="panel-title">EngiPad</p>
-              <dl class="info-list">
-                <dt>Version</dt><dd>1.2.1</dd>
-                <dt>Author</dt><dd>Prof. Dr. Peter Stein</dd>
-                <dt>Built with</dt><dd>{% block built_with %}{% endblock %}</dd>
-                <dt>Coding</dt><dd>Claude (Anthropic)</dd>
-              </dl>
-            </div>
-          </div>
-{% block result_tools_end %}{% endblock %}
-        </div>
-      </header>
 {% block result_status %}{% endblock %}{% block above_result %}{% endblock %}
       <div class="output-wrap">
         <!-- print-frame: on screen invisible wrapper (display: contents);
@@ -435,12 +449,24 @@
         </div>
       </div>
     </section>
-
+{% block side_panel_right %}{% endblock %}
   </div>
+
+  <!-- ===================== FOOTER ===================== -->
+  <footer class="app-footer">
+    <div class="sheet-bar" id="sheet-bar">
+{% block sheet_bar_tools %}        <button type="button" class="tool-btn" id="new-sheet-btn" data-icon="new_sheet" title="New sheet"></button>{% endblock %}
+      <div class="sheet-tabs" id="sheet-tabs"></div>
+    </div>
+    <div class="app-status">
+{% block footer_status %}{% endblock %}
+    </div>
+  </footer>
 
   <script>window.ENGIPAD_IMAGES = {{ image_config | tojson }};</script>
   <script src="{{ url_for('static', filename='pictures.js') }}?v=1"></script>
 {% block shell_scripts %}{% endblock %}
-  <script src="{{ url_for('static', filename='editor.js') }}?v=11"></script>{% block body_end %}{% endblock %}
+  <script src="{{ url_for('static', filename='editor.js') }}?v=20"></script>
+  <script src="{{ url_for('static', filename='docview.js') }}?v=1"></script>{% block body_end %}{% endblock %}
 </body>
 </html>

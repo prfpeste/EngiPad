@@ -7,6 +7,7 @@ Skipped without it or without Playwright/Chromium. Every request to a
 host other than 127.0.0.1 fails the test (the page must work offline).
 """
 import io
+import json
 import os
 import sys
 import threading
@@ -26,6 +27,12 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from moodle_like_server import make_server  # noqa: E402
 from tests.test_editor_browser import tiny_png  # noqa: E402
+
+# Since 1.5.0 EngiPad starts with the text editor folded away (document
+# view). These tests type into the editor: a browser that remembers nothing
+# yet gets "editor open" (a choice made in the test is kept).
+EDITOR_OPEN = ("try { if (localStorage.getItem('engipad_editor_panel') === null) "
+               "localStorage.setItem('engipad_editor_panel', 'open'); } catch (e) {}")
 
 READY = "['ready', 'complete'].includes(document.documentElement.getAttribute('data-engipad-python'))"
 COMPLETE = "document.documentElement.getAttribute('data-engipad-python') === 'complete'"
@@ -74,6 +81,7 @@ class Session:
     def __init__(self, browser, url, in_iframe=False, routes=(), context=None):
         self.context = context or browser.new_context(
             viewport={"width": 1300, "height": 800}, accept_downloads=True)
+        self.context.add_init_script(EDITOR_OPEN)
         self.page = self.context.new_page()
         self.foreign, self.errors, self.dialogs = [], [], []
 
@@ -365,6 +373,7 @@ def test_check_in_a_moodle_question_brings_work_and_result_back(browser, urls):
     next question starts empty."""
     base = urls["page"].rsplit("/", 1)[0]
     context = browser.new_context(viewport={"width": 1400, "height": 900})
+    context.add_init_script(EDITOR_OPEN)
     page = context.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -407,3 +416,24 @@ def test_inside_an_iframe_of_another_origin(browser, urls):
         assert s.frame.evaluate("window.self !== window.top")
     finally:
         s.close()
+
+
+class TestAIAssistant:
+    """Step 6b: the Python of the page calculates the workbook for the AI."""
+
+    def test_the_workbook_as_the_ai_reads_it(self, session):
+        session.wait_ready()
+        text = session.frame.evaluate(
+            "EngiPadShell.aiEvaluate({sheets: [{name: 'S1', code: \"a = 2'kN\\nb = a*2 | kN\"}], timeout: 10})")
+        assert text.startswith('Sheet "S1"') and "= 4\\,\\mathrm{kN}" in text
+
+    def test_coolprop_is_loaded_first_and_the_time_limit_holds(self, session):
+        session.wait_ready()
+        text = session.frame.evaluate(
+            "EngiPadShell.aiEvaluate({sheets: [{name: 'S1', code: \"T = prop(T, p, 1'bar, x, 0, Water) | degC\"}],"
+            " timeout: 30})")
+        assert "ERROR" not in text and "99.6" in text
+        text = session.frame.evaluate(
+            "EngiPadShell.aiEvaluate({sheets: [{name: 'S1', code: " + json.dumps(SLOW) + "}], timeout: 1})")
+        assert "took longer than 1 s and was stopped" in text
+        session.wait_ready()

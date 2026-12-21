@@ -2,6 +2,10 @@
 shared by all versions: the "More" menu for buttons that do not fit, the
 "New calculation" button and the start with an empty sheet.
 
+Since 1.5.0 the toolbar is the left part of the header across the whole
+page (.app-header .toolbar-main): at 1800 px and down to about 860 px
+everything fits; 800 px (side by side) moves three buttons into the menu.
+
 Run against the Flask app (the server shell); skipped without
 playwright/Chromium, like tests/test_editor_browser.py.
 """
@@ -15,6 +19,12 @@ from werkzeug.serving import make_server  # noqa: E402
 
 from app import create_app  # noqa: E402
 from tests.test_editor_browser import tiny_png  # noqa: E402
+
+# Since 1.5.0 EngiPad starts with the text editor folded away (document
+# view). These tests type into the editor: a browser that remembers nothing
+# yet gets "editor open" (a choice made in the test is kept).
+EDITOR_OPEN = ("try { if (localStorage.getItem('engipad_editor_panel') === null) "
+               "localStorage.setItem('engipad_editor_panel', 'open'); } catch (e) {}")
 
 COLLAPSIBLE = ["greek", "math_func", "solve_equ", "matrix", "plot", "image_plus", "settings"]
 
@@ -40,6 +50,7 @@ def browser():
 
 def _open(browser, url, width=1800, height=900):
     context = browser.new_context(viewport={"width": width, "height": height})
+    context.add_init_script(EDITOR_OPEN)
     page = context.new_page()
     page.errors = []
     page.dialogs = []
@@ -80,19 +91,20 @@ class TestOverflowMenu:
         assert not more_visible(page)
 
     def test_narrow_column_moves_buttons_from_the_right_into_the_menu(self, make_page):
-        page = make_page(width=1000)
+        page = make_page(width=800)
         moved = collapsed(page)
         assert moved and more_visible(page)
         assert moved == COLLAPSIBLE[len(COLLAPSIBLE) - len(moved):]    # from the right, in order
         # what stays in the toolbar fits into the header
-        assert page.evaluate("""() => { const t = document.querySelector('.col-input .toolbar');
-            return t.scrollWidth <= t.closest('.col-header').clientWidth; }""")
+        assert page.evaluate("""() => { const t = document.querySelector('.app-header .toolbar-main');
+            const h = t.closest('.app-header'), end = h.querySelector('.toolbar-end');
+            return t.scrollWidth + end.offsetWidth <= h.clientWidth; }""")
         # New ... Calculate never move
         for sel in ("#new-calc-btn", "#undo-btn", "#redo-btn", 'button[data-icon="calc"]'):
             assert page.is_visible(sel)
 
     def test_menu_shows_the_buttons_one_below_the_other(self, make_page):
-        page = make_page(width=1000)
+        page = make_page(width=800)
         page.click('[data-toolbar-more] > [data-trigger]')
         boxes = page.evaluate("""() => [...document.querySelectorAll('.toolbar-more-panel > [data-collapsible]')]
             .map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top]; })""")
@@ -101,19 +113,19 @@ class TestOverflowMenu:
         assert len({round(b[0]) for b in boxes}) == 1                   # in one column
 
     def test_a_menu_in_the_menu_opens_and_inserts(self, make_page):
-        page = make_page(width=760 + 300)   # side by side, narrow input column
-        page.set_viewport_size({"width": 900, "height": 900})
-        page.wait_for_function("document.querySelectorAll('.toolbar-more-panel > [data-collapsible]').length >= 5")
+        page = make_page(width=1100)        # side by side, then narrower
+        page.set_viewport_size({"width": 800, "height": 900})
+        page.wait_for_function("document.querySelectorAll('.toolbar-more-panel > [data-collapsible]').length >= 3")
         page.click('[data-toolbar-more] > [data-trigger]')
-        page.click('.toolbar-more-panel [data-icon="greek"]')
-        assert page.is_visible("text=Greek letters & symbols")
+        page.click('.toolbar-more-panel [data-icon="plot"]')
+        assert page.is_visible(".toolbar-more-panel .panel-title >> text=Plot")
         assert page.evaluate("document.querySelector('[data-toolbar-more]').hasAttribute('data-open')")
-        page.click(".toolbar-more-panel .chip-grid >> text=β")
-        assert "β" in page.input_value("#code-textarea")
+        page.click(".toolbar-more-panel .chip-grid >> text=2D plot f(x)")
+        assert "plot(" in page.input_value("#code-textarea")
         assert not page.evaluate("document.querySelector('[data-toolbar-more]').hasAttribute('data-open')")
 
     def test_settings_in_the_menu_still_work(self, make_page):
-        page = make_page(width=1000)
+        page = make_page(width=800)
         assert "settings" in collapsed(page)
         page.click('[data-toolbar-more] > [data-trigger]')
         page.click('.toolbar-more-panel [data-icon="settings"]')
@@ -122,25 +134,25 @@ class TestOverflowMenu:
         assert page.evaluate("document.querySelector('[data-toolbar-more]').hasAttribute('data-open')")
 
     def test_image_button_in_the_menu_opens_the_file_chooser(self, make_page):
-        page = make_page(width=1000)
+        page = make_page(width=800)
         assert "image_plus" in collapsed(page)
         page.click('[data-toolbar-more] > [data-trigger]')
         with page.expect_file_chooser():
             page.click('.toolbar-more-panel [data-icon="image_plus"]')
 
     def test_buttons_come_back_when_there_is_room_again(self, make_page):
-        page = make_page(width=1000)
+        page = make_page(width=800)
         assert collapsed(page)
         page.set_viewport_size({"width": 1900, "height": 900})
         page.wait_for_function("document.querySelector('[data-toolbar-more]').hidden")
         assert collapsed(page) == []
-        order = page.evaluate("""() => [...document.querySelectorAll('.col-input .toolbar > [data-collapsible]')]
+        order = page.evaluate("""() => [...document.querySelectorAll('.app-header .toolbar-main > [data-collapsible]')]
             .map(e => e.getAttribute('data-icon') || e.querySelector('[data-icon]').getAttribute('data-icon'))""")
         assert order == COLLAPSIBLE
 
     def test_no_divider_at_the_end_of_the_visible_buttons(self, make_page):
-        page = make_page(width=1000)
-        last = page.evaluate("""() => { const kids = [...document.querySelector('.col-input .toolbar').children]
+        page = make_page(width=800)
+        last = page.evaluate("""() => { const kids = [...document.querySelector('.app-header .toolbar-main').children]
             .filter(e => getComputedStyle(e).display !== 'none' && !e.hidden && e.type !== 'file');
             return kids[kids.length - 2].className; }""")      # the last one is the More button
         assert "tool-divider" not in last
@@ -216,6 +228,7 @@ class TestOneBackupPerTask:
     @pytest.fixture
     def moodle(self, browser, base_url):
         context = browser.new_context(viewport={"width": 1400, "height": 900})
+        context.add_init_script(EDITOR_OPEN)
         page = context.new_page()
         page.errors = []
         page.on("pageerror", lambda e: page.errors.append(str(e)))
@@ -310,6 +323,7 @@ class TestExamples:
         def open_(query, context=None, files=None):
             if context is None:
                 context = browser.new_context(viewport={"width": 1800, "height": 900})
+                context.add_init_script(EDITOR_OPEN)
                 contexts.append(context)
             page = context.new_page()
             page.errors, page.fetched = [], []

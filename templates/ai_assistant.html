@@ -1,0 +1,106 @@
+{#- AI assistant (since 2.0): the parts of the page, as macros.
+
+    Only templates/index.html (server, desktop) and templates/web.html put
+    them into the page, through blocks that are EMPTY in base.html:
+      ai_settings       section at the end of the Settings menu
+      ai_panel_tool     button at the far right of the header
+      side_panel_right  the panel, a column to the right of the result
+    A page that does not fill these blocks (the exam,
+    exam/templates/exam_page.html) has no AI at all: no button, no
+    setting, no script.
+
+    Import with context (url_for of the web version is a context value):
+      {% import "ai_assistant.html" as ai with context %}
+    tools/build_web.py packs this file into pylib.zip (TEMPLATES).
+
+    The panel carries data-transport: "proxy" on the local desktop (the
+    key stays in the user's config file, app.py relays, ai_proxy.py) with
+    the per-start token in data-token; "direct" everywhere else (web and
+    server version: the user's own key in this browser, the requests go
+    straight to the provider, static/ai_client.js).
+
+    State (static/ai_panel.js), on <html>:
+      data-ai="on"          switched on in the settings (default: off)
+      data-ai="none"        address with ?ai=0: not even the setting
+      data-ai-panel="open"  panel open (default: closed, also when the
+                            assistant is switched on)
+    CSS shows the parts by these attributes only (static/main.css), so
+    nothing flashes up while the page loads. -#}
+
+{% macro settings() %}              <div class="ai-settings" id="ai-settings">
+                <p class="panel-title ai-settings-title">AI assistant</p>
+                <label class="setting-row" for="ai-enable-toggle" title="Off: no AI button, no AI panel, nothing is sent anywhere.">
+                  <span>Enable AI assistant</span>
+                  <span class="setting-control">
+                    <input type="checkbox" id="ai-enable-toggle" style="width: 16px; height: 16px;">
+                  </span>
+                </label>
+              </div>
+{%- endmacro %}
+
+{% macro tool() %}          <span class="tool-divider ai-only"></span>
+          <button type="button" class="tool-btn tool-btn-panel ai-only" id="ai-toggle-btn" data-icon="panel_right" title="Show the AI assistant" aria-expanded="false" aria-controls="ai-panel"></button>
+          {# Set before the columns are drawn, so neither button nor panel
+              flash up (the same for the text editor, templates/base.html,
+              block panel_tool). Default: off and closed. -#}
+          <script>(function (h) { var ai = 'off', open = false; try { if (/[?&]ai=0(&|$)/.test(location.search)) ai = 'none'; else if (localStorage.getItem('engipad_ai_enabled') === '1') { ai = 'on'; open = localStorage.getItem('engipad_ai_panel') === 'open'; } } catch (e) { /* storage blocked: off */ } h.setAttribute('data-ai', ai); if (open) h.setAttribute('data-ai-panel', 'open'); })(document.documentElement);</script>
+{%- endmacro %}
+
+{% macro panel() %}    <!-- ===================== AI ASSISTANT ===================== -->
+    <aside class="col col-ai" id="ai-panel" aria-label="AI assistant" data-transport="{{ 'proxy' if local_mode else 'direct' }}" data-token="{{ shutdown_token if local_mode else '' }}">
+      <div class="ai-box">
+        <div class="ai-head">
+          <span class="ai-title">AI assistant</span>
+          <span class="ai-head-tools">
+            <button type="button" class="ai-text-btn" id="ai-connection-btn" aria-expanded="false" aria-controls="ai-connection">Connection</button>
+            <button type="button" class="ai-text-btn" id="ai-clear-btn" title="Clear the conversation">Clear</button>
+            <button type="button" class="ai-close" id="ai-close-btn" title="Hide the AI assistant" aria-label="Hide the AI assistant">&times;</button>
+          </span>
+        </div>
+        <p class="ai-unavailable" id="ai-unavailable" hidden>The AI assistant does not work in this browser.</p>
+        <form class="ai-connection" id="ai-connection" hidden autocomplete="off">
+          <label class="ai-field"><span>Format</span>
+            <select id="ai-format"><option value="openai">OpenAI-compatible</option><option value="anthropic">Anthropic</option></select>
+          </label>
+          <label class="ai-field"><span>Address</span>
+            <input type="url" id="ai-base-url" spellcheck="false" placeholder="https://.../v1/">
+          </label>
+          <label class="ai-field"><span>Key</span>
+            <input type="password" id="ai-key" spellcheck="false" autocomplete="new-password" placeholder="API key (empty for a local model)">
+          </label>
+          <p class="ai-key-state" id="ai-key-state" hidden><span id="ai-key-text"></span> <button type="button" class="ai-text-btn" id="ai-remove-key-btn">Remove key</button></p>
+          <label class="ai-check" id="ai-remember-row" hidden><input type="checkbox" id="ai-remember"> <span>Remember the key in this browser</span></label>
+          <p class="ai-note" id="ai-remember-note" hidden>Without this the key is forgotten when the tab is closed. A remembered key could be read by other pages from the same address (for example all projects under the same github.io name).</p>
+          <label class="ai-field"><span>Model</span>
+            <span class="ai-field-row">
+              <input type="text" id="ai-model" list="ai-model-list" spellcheck="false" placeholder="model name">
+              <button type="button" class="ai-small-btn" id="ai-models-btn">Load models</button>
+            </span>
+          </label>
+          <datalist id="ai-model-list"></datalist>
+          <div class="ai-form-buttons">
+            <button type="button" class="ai-small-btn" id="ai-test-btn">Test connection</button>
+            <button type="submit" class="ai-small-btn ai-primary" id="ai-save-btn">Save</button>
+          </div>
+          <div class="ai-form-buttons ai-profile-file">
+            <button type="button" class="ai-text-btn" id="ai-profile-open-btn" title="Fill the form from a profile file (without key)">Open profile ...</button>
+            <button type="button" class="ai-text-btn" id="ai-profile-save-btn" title="Save format, address and model as a file (never the key)">Save profile ...</button>
+            <input type="file" id="ai-profile-file" accept=".json,application/json" hidden>
+          </div>
+          <p class="ai-form-status" id="ai-connection-status" role="status" aria-live="polite"></p>
+          <p class="ai-path" id="ai-path"></p>
+        </form>
+        <div class="ai-chat" id="ai-chat" role="log" aria-live="polite">
+          <p class="ai-hint" id="ai-hint">Not connected yet.</p>
+        </div>
+        <div class="ai-input">
+          <textarea id="ai-input" rows="3" placeholder="Ask the AI assistant ..." aria-label="Message to the AI assistant" disabled></textarea>
+          <button type="button" class="ai-send" id="ai-send-btn" disabled>Send</button>
+        </div>
+      </div>
+    </aside>
+    <script src="{{ url_for('static', filename='ai_client.js') }}?v=4"></script>
+    <script src="{{ url_for('static', filename='ai_marks.js') }}?v=1"></script>
+    <script src="{{ url_for('static', filename='ai_tools.js') }}?v=3"></script>
+    <script src="{{ url_for('static', filename='ai_panel.js') }}?v=5"></script>
+{%- endmacro %}

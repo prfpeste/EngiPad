@@ -148,6 +148,7 @@
     const req = current;
     current = null;
     if (m.type === 'page') req.resolve(m.html);
+    else if (m.type === 'text') req.resolve(m.text);
     else if (m.type === 'file') req.resolve({ filename: m.filename, data: m.data, mimetype: m.mimetype });
     else req.reject(new Error(m.text));
     idleStatus();
@@ -160,7 +161,10 @@
     current = null;
     setState('restarting');
     status('The calculation took longer than ' + seconds + ' s and was stopped. Restarting Python ...', 'info');
-    if (req.cmd === 'calc') {
+    if (req.cmd === 'aiEvaluate') {
+      // the AI reads this instead of the results
+      req.resolve('The calculation took longer than ' + seconds + ' s and was stopped (time limit of the settings).');
+    } else if (req.cmd === 'calc') {
       // the page with the timeout message, made by the new worker
       waiting.unshift({ id: nextId++, cmd: 'timeoutPage', form: req.form,
                         resolve: req.resolve, reject: req.reject });
@@ -177,6 +181,8 @@
     current = waiting.shift();
     worker.postMessage({ cmd: current.cmd, id: current.id, form: current.form });
   }
+
+  function requestWork(cmd, form) { return request(cmd, form); }
 
   function request(cmd, form) {
     return new Promise(function (resolve, reject) {
@@ -217,6 +223,15 @@
   // --- The shell interface ------------------------------------------------------
 
   window.EngiPadShell = {
+    // The workbook as the AI assistant reads it (static/ai_client.js):
+    // request {sheets, shown, only, timeout, precision} -> text.
+    aiEvaluate: function (request) {
+      return request === null || typeof request !== 'object' ? Promise.resolve('')
+        : requestWork('aiEvaluate', {
+          sheets: JSON.stringify(request.sheets || []), shown: request.shown || '', only: request.only || '',
+          timeout: String(request.timeout || ''), precision: String(request.precision || '')
+        });
+    },
     calculate: function (form, signal) {
       const promise = request('calc', formObject(form));
       if (!signal) return promise;

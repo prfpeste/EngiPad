@@ -19,6 +19,12 @@ from werkzeug.serving import make_server  # noqa: E402
 
 from app import create_app  # noqa: E402
 
+# Since 1.5.0 EngiPad starts with the text editor folded away (document
+# view). These tests type into the editor: a browser that remembers nothing
+# yet gets "editor open" (a choice made in the test is kept).
+EDITOR_OPEN = ("try { if (localStorage.getItem('engipad_editor_panel') === null) "
+               "localStorage.setItem('engipad_editor_panel', 'open'); } catch (e) {}")
+
 
 @pytest.fixture(scope="module")
 def base_url():
@@ -43,6 +49,7 @@ def browser():
 @pytest.fixture
 def page(browser, base_url):
     context = browser.new_context(viewport={"width": 1300, "height": 800})
+    context.add_init_script(EDITOR_OPEN)
     page = context.new_page()
     dialogs = []
     page.on("dialog", lambda d: (dialogs.append(d.message), d.accept()))
@@ -107,16 +114,17 @@ def tiny_png(tmp_path):
 
 class TestToolbar:
     def test_order_new_open_save_undo_redo_calculate_then_the_menus(self, page):
-        # New Open Save | Undo Redo | Calculate | Greek Functions ... | Settings
-        order = page.evaluate("""() => [...document.querySelectorAll('.col-input .toolbar > *')]
+        # Panel | New Open Save | Undo Redo | Calculate | Greek Functions ... | Settings
+        order = page.evaluate("""() => [...document.querySelectorAll('.app-header .toolbar-main > *')]
             .filter(e => e.type !== 'file')
             .map(e => e.id || e.getAttribute('data-icon') || e.className.split(' ')[0]
                       || e.querySelector('[data-icon]')?.getAttribute('data-icon'))
             .map(x => x === 'dropdown' ? null : x)""")
         names = [x for x in order if x]
-        assert names[:9] == ["new-calc-btn", "open", "save", "tool-divider", "undo-btn", "redo-btn",
-                             "tool-divider", "calc", "tool-divider"]
-        icons = page.evaluate("""() => [...document.querySelectorAll('.col-input .toolbar [data-collapsible]')]
+        assert names[:11] == ["panel-toggle-btn", "tool-divider",
+                              "new-calc-btn", "open", "save", "tool-divider", "undo-btn", "redo-btn",
+                              "tool-divider", "calc", "tool-divider"]
+        icons = page.evaluate("""() => [...document.querySelectorAll('.app-header .toolbar-main [data-collapsible]')]
             .map(e => e.getAttribute('data-icon') || e.querySelector('[data-icon]').getAttribute('data-icon'))""")
         assert icons == ["greek", "math_func", "solve_equ", "matrix", "plot", "image_plus", "settings"]
 

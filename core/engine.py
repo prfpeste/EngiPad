@@ -90,8 +90,13 @@ def _continues(text: str) -> bool:
 
 
 def join_continued_lines(user_input: str) -> list[tuple[int, str]]:
-    """Splits the input into LOGICAL lines: (number of the first
-    physical line, text).
+    """(number of the first physical line, text) of each LOGICAL line,
+    see _logical_lines()."""
+    return [(first, text) for first, _last, text in _logical_lines(user_input)]
+
+
+def _logical_lines(user_input: str) -> list[tuple[int, int, str]]:
+    """Splits the input into LOGICAL lines.
 
     A statement may run over several lines while a bracket is open --
     made for matrices:
@@ -106,6 +111,9 @@ def join_continued_lines(user_input: str) -> list[tuple[int, str]]:
     collected so far is then evaluated as it is (and reports its syntax
     error). Lines without an open bracket are passed through unchanged,
     so every old input behaves exactly as before.
+
+    Returns (first, last, text): the numbers of the first and the last
+    physical line (from 1) and the joined text.
     """
     lines = user_input.splitlines()
     logical = []
@@ -127,7 +135,7 @@ def join_continued_lines(user_input: str) -> list[tuple[int, str]]:
                 text = text[:-1].rstrip()
             text = f"{text} {lines[i].strip()}"
             i += 1
-        logical.append((line_no, text))
+        logical.append((line_no, i, text))
     return logical
 
 
@@ -173,11 +181,11 @@ def evaluate_lines(user_input: str, rel_tol: float, ctx: EvaluationContext, imag
     own (core/safe_runner.py), where a registration would be lost."""
     results = []
 
-    for line_no, raw_line in join_continued_lines(user_input):
+    for line_no, last_line, raw_line in _logical_lines(user_input):
         parts = split_top_level(raw_line, ";")
 
         if not parts:
-            results.append([{"type": "spacer"}])
+            results.append(merge_latex_items([{"type": "spacer"}], (line_no, last_line)))
             continue
 
         block_items = []
@@ -310,6 +318,6 @@ def evaluate_lines(user_input: str, rel_tol: float, ctx: EvaluationContext, imag
                 block_items.append(render_error_item(f"Error in line {line_no}: {stripped}", exc))
 
         if block_items:
-            results.append(merge_latex_items(block_items))
+            results.append(merge_latex_items(block_items, (line_no, last_line)))
 
     return results

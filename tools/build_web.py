@@ -49,7 +49,7 @@ PYLIB_PATH = "/lib/engipad/pylib.zip"   # inside Pyodide (written there by worke
 
 ENGINE_DIRS = ["parsing", "mathlib", "core", "rendering", "web"]
 ENGINE_EXCLUDE = {os.path.join("core", "safe_runner.py")}     # server only
-TEMPLATES = ["base.html", "web.html"]
+TEMPLATES = ["base.html", "web.html", "ai_assistant.html"]
 STATIC_EXCLUDE = {"server_shell.js"}                          # server only
 
 # Folders inside the background wheels that a web page never uses (less

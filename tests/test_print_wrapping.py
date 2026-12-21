@@ -18,6 +18,12 @@ from core.engine import evaluate_code
 from rendering.latex_input import to_latex
 from parsing.parser import parse
 
+# Since 1.5.0 EngiPad starts with the text editor folded away (document
+# view). These tests type into the editor: a browser that remembers nothing
+# yet gets "editor open" (a choice made in the test is kept).
+EDITOR_OPEN = ("try { if (localStorage.getItem('engipad_editor_panel') === null) "
+               "localStorage.setItem('engipad_editor_panel', 'open'); } catch (e) {}")
+
 LONG_TEXT = ("Ein Träger mit rechteckigem Querschnitt liegt auf zwei Stützen und wird in der "
              "Mitte durch eine Einzelkraft belastet, deren Größe für jede Person verschieden ist.")
 TEXT_WITH_VALUES = ("'Der Träger hat die Breite' ; b = 90'mm ; 'und die Höhe' ; h = 140'mm ; "
@@ -143,6 +149,7 @@ def browser(request, playwright):
 @pytest.fixture
 def page(browser, url):
     context = browser.new_context(viewport={"width": 1300, "height": 900})
+    context.add_init_script(EDITOR_OPEN)
     page = context.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))

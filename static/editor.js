@@ -101,7 +101,8 @@ function initDropdowns() {
 
 // --- Toolbar overflow ("More" menu) ---
 //
-// The input toolbar can get narrower than its buttons (a narrow Moodle
+// The input toolbar (header, left; the tools on the right of the header
+// keep their room) can get narrower than its buttons (a narrow Moodle
 // column, a small window). Then the buttons marked data-collapsible move,
 // starting from the right, into the panel of the "More" button
 // ([data-toolbar-more], menu icon), one below the other, in their order.
@@ -112,7 +113,7 @@ function initToolbarOverflow() {
   const more = document.querySelector('[data-toolbar-more]');
   if (!more) return;
   const toolbar = more.parentElement;
-  const header = toolbar.closest('.col-header');
+  const header = toolbar.closest('.app-header');
   const panel = more.querySelector('[data-panel]');
   const items = Array.prototype.slice.call(toolbar.querySelectorAll(':scope > [data-collapsible]'));
   if (!header || !panel || !items.length) return;
@@ -128,8 +129,12 @@ function initToolbarOverflow() {
     const cs = window.getComputedStyle(header);
     const gap = parseFloat(cs.columnGap) || 0;
     let width = header.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    // only what shares the row with the toolbar takes its room (on phones
+    // the tools on the right have a row of their own, static/main.css)
+    const top = toolbar.getBoundingClientRect().top;
     Array.prototype.forEach.call(header.children, function (child) {
-      if (child !== toolbar) width -= child.getBoundingClientRect().width + gap;
+      const r = child.getBoundingClientRect();
+      if (child !== toolbar && Math.abs(r.top - top) < r.height / 2) width -= r.width + gap;
     });
     return width;
   }
@@ -205,6 +210,7 @@ function newCalculation() {
   sheets = [{ name: null, code: '' }];
   showSheet(0);
   commitHistory();
+  document.dispatchEvent(new CustomEvent('engipad:workbook-replaced'));
   const out = document.querySelector('.output-container');
   if (out) out.innerHTML = '';
   const print = document.getElementById('print-sheets');
@@ -267,6 +273,7 @@ if (fileInput) fileInput.addEventListener('change', function () {
     imageStore.clear(); // a newly opened file brings its own images (if any)
     loadWorkbookText(e.target.result);
     resetHistory(); // an opened file is a new starting point for undo
+    document.dispatchEvent(new CustomEvent('engipad:workbook-replaced'));
   };
   reader.readAsText(file, 'utf-8');
 });
@@ -292,6 +299,53 @@ function saveFile() {
   URL.revokeObjectURL(link.href);
 }
 
+// --- Text editor panel (button at the far left of the header) ---
+//
+// The button folds the text editor away; the result then takes the whole
+// width (narrow windows: the whole height). The choice is remembered in
+// the browser; without a remembered choice the editor is folded away
+// (since 1.5.0 one writes in the document, static/docview.js). A page
+// without the button (the exam) always shows the editor, whatever was
+// remembered on the same address. Inserting a snippet or a picture with
+// the editor folded away opens it first. Everything else (calculate,
+// undo, sheets, save) works on the text as always.
+const EDITOR_PANEL_KEY = 'engipad_editor_panel';
+const panelButton = document.getElementById('panel-toggle-btn');
+
+function editorPanelIsOpen() {
+  return document.documentElement.getAttribute('data-editor') !== 'closed';
+}
+
+function setEditorPanel(open, remember) {
+  if (!panelButton) open = true;
+  if (open) document.documentElement.removeAttribute('data-editor');
+  else document.documentElement.setAttribute('data-editor', 'closed');
+  if (panelButton) {
+    panelButton.setAttribute('aria-expanded', open ? 'true' : 'false');
+    panelButton.title = open ? 'Hide the text editor' : 'Show the text editor';
+  }
+  if (open) updateLineNumbers();
+  else if (document.activeElement === codeTextarea) codeTextarea.blur();
+  // the document view (static/docview.js) takes over or hands back
+  document.dispatchEvent(new CustomEvent('engipad:editor-panel', { detail: { open: open } }));
+  if (remember) {
+    try { window.localStorage.setItem(EDITOR_PANEL_KEY, open ? 'open' : 'closed'); } catch (e) { /* ignore */ }
+  }
+}
+
+function initEditorPanel() {
+  let open = true;
+  if (panelButton) {
+    try { open = window.localStorage.getItem(EDITOR_PANEL_KEY) === 'open'; } catch (e) { open = false; }
+    panelButton.addEventListener('click', function () {
+      const nowOpen = !editorPanelIsOpen();
+      setEditorPanel(nowOpen, true);
+      if (nowOpen) codeTextarea.focus();
+    });
+  }
+  setEditorPanel(open, false);
+}
+
 // --- Insert snippet (symbols, functions, ...) ---
 function insertSymbol(sym) {
   insertSnippet(sym, 0);
@@ -305,6 +359,13 @@ function insertSymbol(sym) {
 // text and autosave stay in step). Fallback for a browser without
 // execCommand: setRangeText + our own "input" event (no undo there).
 function insertSnippet(snippet, cursorOffsetFromEnd) {
+  // text editor folded away: into the line open in the document view
+  if (!editorPanelIsOpen() && window.EngiPadDocView) {
+    window.EngiPadDocView.insert(snippet, cursorOffsetFromEnd || 0);
+    closeAllDropdowns(null);
+    return;
+  }
+  if (!editorPanelIsOpen()) setEditorPanel(true, true);
   codeTextarea.focus();
   flushHistory(); // what was typed so far is its own undo step
 
@@ -507,7 +568,20 @@ function writeLivePreference(on) {
   }
 }
 
+// A line deleted or joined without Enter (Del, Backspace), several lines
+// cut, pasted or dropped: the number of lines changes -> calculate after
+// a short pause (a held Backspace over several lines is one calculation).
+const LINE_CHANGE_DELAY_MS = 400;
+let lineChangeTimer = null;
+
+function countLines(text) {
+  let n = 1;
+  for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) n++;
+  return n;
+}
+
 function runLiveUpdate() {
+  clearTimeout(lineChangeTimer);
   const form = document.getElementById('calc-form');
   const current = document.querySelector('.output-container');
   if (!form || !current) return;
@@ -530,6 +604,135 @@ function runLiveUpdate() {
     });
 }
 
+// --- Result blocks: only changed formulas are typeset again ---
+//
+// After a calculation the result area is not emptied and typeset anew as
+// a whole any more. Each block (.formula-block) is compared with the
+// block the server/Python delivered last time at the same place: the
+// HTML as delivered, before MathJax typeset it (kept in blockSources).
+// The equal blocks at the start and at the end stay as they are, with
+// their typeset formulas; only the part in between is replaced and
+// typeset. A line inserted or deleted in the middle thus keeps all the
+// others. With as many blocks as before, the part in between is compared
+// block by block as well (a changed value changes only the lines that use
+// it, a text line between them stays).
+// Anything unusual (a note instead of blocks, a block whose source is
+// unknown) falls back to replacing everything, like before.
+// The lines a block belongs to (data-lines="7-8", for the document view)
+// are not part of the comparison: a line inserted above moves them, the
+// block stays and only gets its new numbers.
+const blockSources = new WeakMap();
+// starts after MathJax's own first typesetting of the page
+let typesetQueue = (window.MathJax && MathJax.startup && MathJax.startup.promise
+  ? MathJax.startup.promise : Promise.resolve()).catch(function () { /* keep going */ });
+
+// Typeset one after the other (MathJax must not run twice at once).
+function typesetLater(elements) {
+  if (!elements.length || !(window.MathJax && MathJax.typesetPromise)) return typesetQueue;
+  typesetQueue = typesetQueue
+    .then(function () { return MathJax.typesetPromise(elements.filter(function (el) { return el.isConnected; })); })
+    .catch(function () { /* keep going */ });
+  return typesetQueue;
+}
+
+// The blocks of a result area, or null if it holds anything else.
+function resultBlocks(box) {
+  const blocks = [];
+  for (let node = box.firstChild; node; node = node.nextSibling) {
+    if (node.nodeType === 3 && !node.nodeValue.trim()) continue;   // whitespace
+    if (node.nodeType === 8) continue;                               // comment
+    if (node.nodeType === 1 && node.classList.contains('dv-extra')) continue;  // document view
+    if (node.nodeType === 1 && node.classList.contains('ai-extra')) continue;  // AI marks (static/ai_marks.js)
+    if (node.nodeType !== 1 || !node.classList.contains('formula-block')) return null;
+    blocks.push(node);
+  }
+  return blocks;
+}
+
+// Remember the delivered HTML of blocks not typeset yet (first page).
+function rememberBlockSources(box) {
+  const blocks = resultBlocks(box) || [];
+  blocks.forEach(function (el) {
+    if (!blockSources.has(el) && !el.querySelector('mjx-container')) blockSources.set(el, el.innerHTML);
+  });
+}
+
+// The text the result shown was computed from: the page that brought it
+// carries the workbook and its active sheet (textarea). The document view
+// only matches lines to formulas when this is the text of the editor.
+let resultSource = null;
+
+function rememberResultSource(area) {
+  if (!area) { resultSource = null; return; }
+  const book = parseWorkbookText(area.value);
+  const name = area.getAttribute('data-active') || '';
+  const sheet = book.find(function (sh) { return (sh.name || '') === name; }) || book[0];
+  resultSource = { name: sheet.name || '', code: sheet.code };
+}
+
+// The code of the sheet shown when the result is of this sheet, else null.
+function resultCode() {
+  if (!resultSource || resultSource.name !== (sheets[activeSheet].name || '')) return null;
+  return resultSource.code;
+}
+
+// Replaces only the changed blocks; returns the new elements (to be
+// typeset), or null if the whole area has to be replaced.
+function replaceChangedBlocks(current, fresh) {
+  const oldEls = resultBlocks(current);
+  const newEls = resultBlocks(fresh);
+  if (!oldEls || !newEls) return null;
+  const oldSrc = oldEls.map(function (el) { return blockSources.get(el); });
+  if (oldSrc.some(function (src) { return src === undefined; })) return null;
+  const newSrc = newEls.map(function (el) { return el.innerHTML; });
+
+  let pre = 0;
+  while (pre < oldEls.length && pre < newEls.length && oldSrc[pre] === newSrc[pre]) pre++;
+  let suf = 0;
+  while (suf < oldEls.length - pre && suf < newEls.length - pre &&
+         oldSrc[oldEls.length - 1 - suf] === newSrc[newEls.length - 1 - suf]) suf++;
+
+  // pairs [old, new] to replace; an old block without a new one goes,
+  // a new one without an old one comes (before the anchor)
+  const oldMid = oldEls.length - suf - pre;
+  const newMid = newEls.length - suf - pre;
+  const pairs = [];
+  if (oldMid === newMid) {
+    for (let i = pre; i < pre + newMid; i++) {
+      if (oldSrc[i] !== newSrc[i]) pairs.push([oldEls[i], i]);
+    }
+  } else {
+    for (let i = pre; i < pre + newMid; i++) pairs.push([null, i]);
+  }
+  const removed = oldMid === newMid ? pairs.map(function (p) { return p[0]; })
+                                    : oldEls.slice(pre, pre + oldMid);
+
+  // blocks that stay take the line numbers of their new place
+  function renumber(oldEl, newEl) {
+    const lines = newEl.getAttribute('data-lines');
+    if (lines === null) oldEl.removeAttribute('data-lines');
+    else if (oldEl.getAttribute('data-lines') !== lines) oldEl.setAttribute('data-lines', lines);
+  }
+  for (let i = 0; i < pre; i++) renumber(oldEls[i], newEls[i]);
+  for (let k = 1; k <= suf; k++) renumber(oldEls[oldEls.length - k], newEls[newEls.length - k]);
+  if (oldMid === newMid) {
+    for (let i = pre; i < pre + newMid; i++) if (oldSrc[i] === newSrc[i]) renumber(oldEls[i], newEls[i]);
+  }
+  const anchor = suf ? oldEls[oldEls.length - suf] : null;
+
+  // new blocks in first, then the old ones out: the box never gets
+  // shorter in between (the scroll position would be cut back)
+  const added = pairs.map(function (p) {
+    const el = document.importNode(newEls[p[1]], true);
+    blockSources.set(el, newSrc[p[1]]);
+    current.insertBefore(el, p[0] || anchor);
+    return el;
+  });
+  if (removed.length && window.MathJax && MathJax.typesetClear) MathJax.typesetClear(removed);
+  removed.forEach(function (el) { el.remove(); });
+  return added;
+}
+
 // Puts the result area (and the print area) of a freshly computed page
 // into the current page, without reloading it.
 function applyResultPage(html) {
@@ -541,11 +744,17 @@ function applyResultPage(html) {
   const fresh = doc.querySelector('.output-container');
   if (!fresh) throw new Error('no result area in response');
 
-  const wrap = current.closest('.output-wrap');
-  const scrollTop = wrap ? wrap.scrollTop : 0;
+  // since 1.5.0 the result box itself scrolls (before: its frame)
+  const scrollTop = current.scrollTop;
+  rememberResultSource(doc.getElementById('code-textarea'));
 
-  if (window.MathJax && MathJax.typesetClear) MathJax.typesetClear([current]);
-  current.innerHTML = fresh.innerHTML;
+  let added = replaceChangedBlocks(current, fresh);
+  if (added === null) {
+    if (window.MathJax && MathJax.typesetClear) MathJax.typesetClear([current]);
+    current.innerHTML = fresh.innerHTML;
+    rememberBlockSources(current);
+    added = [current];
+  }
   current.setAttribute('style', fresh.getAttribute('style') || '');
   fillPictures(current);
 
@@ -565,10 +774,16 @@ function applyResultPage(html) {
     fillPictures(printBox);
   }
 
-  if (wrap) wrap.scrollTop = scrollTop;
-  if (window.MathJax && MathJax.typesetPromise) {
-    MathJax.typesetPromise([current]).catch(function () { /* keep going */ });
-  }
+  document.dispatchEvent(new CustomEvent('engipad:result-applied'));
+
+  // Typeset formulas are taller than their source: until then the box
+  // may be too short for the old position -- set it again afterwards,
+  // unless the user scrolled in the meantime.
+  current.scrollTop = scrollTop;
+  const placed = current.scrollTop;
+  return typesetLater(added).then(function () {
+    if (current.scrollTop === placed) current.scrollTop = scrollTop;
+  });
 }
 
 function initLiveUpdate() {
@@ -598,6 +813,23 @@ function initLiveUpdate() {
       // Wait until the browser has inserted the line break.
       setTimeout(runLiveUpdate, 0);
     }
+  });
+
+  // Number of lines changed without Enter (see LINE_CHANGE_DELAY_MS).
+  // Typing or deleting inside a line does not calculate ("on Enter").
+  let linesBefore = null;
+  codeTextarea.addEventListener('beforeinput', function () {
+    linesBefore = countLines(codeTextarea.value);
+  });
+  codeTextarea.addEventListener('input', function (e) {
+    const before = linesBefore;
+    linesBefore = null;
+    if (before === null || !(toggle && toggle.checked)) return;
+    if (!editorPanelIsOpen()) return;          // the document view calculates itself
+    if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') return; // Enter: above
+    if (countLines(codeTextarea.value) === before) return;
+    clearTimeout(lineChangeTimer);
+    lineChangeTimer = setTimeout(runLiveUpdate, LINE_CHANGE_DELAY_MS);
   });
 }
 
@@ -898,6 +1130,7 @@ function renderTabs() {
     });
     box.appendChild(tab);
   });
+  document.dispatchEvent(new CustomEvent('engipad:tabs-rendered'));
 }
 
 // --- Printing ---
@@ -1493,10 +1726,12 @@ function updateLineNumbers() {
   if (!gutter) return;
   const count = codeTextarea.value.split('\n').length;
   if (count !== lineNumberCount) {
+    // one element per number (marks of the AI assistant); the text stays "1\n2\n..."
     const numbers = [];
-    for (let i = 1; i <= count; i++) numbers.push(i);
-    gutter.textContent = numbers.join('\n');
+    for (let i = 1; i <= count; i++) numbers.push('<span>' + i + '</span>');
+    gutter.innerHTML = numbers.join('\n');
     lineNumberCount = count;
+    document.dispatchEvent(new CustomEvent('engipad:line-numbers'));
   }
   gutter.scrollTop = codeTextarea.scrollTop;
 }
@@ -1541,10 +1776,111 @@ function getSheets() {
 function setWorkbook(text, activeName) {
   loadWorkbookText(text, activeName || '');
   resetHistory();
+  document.dispatchEvent(new CustomEvent('engipad:workbook-replaced'));
 }
 
 function activeSheetName() {
   return sheets[activeSheet].name;
+}
+
+// --- AI assistant (static/ai_tools.js) ---
+//
+// The AI changes sheets through these functions only. All changes of ONE
+// answer form ONE undo step (tag = the answer): the first change starts a
+// step after the state before the answer, every further change of the
+// same answer replaces that step. The sheet shown does not change. A
+// single unnamed sheet is called "S1" (the name it gets with a second
+// sheet). The text itself is the truth: undo, autosave, saving, export
+// work as always.
+const AI_UNNAMED = 'S1';
+
+function aiSheets() {
+  syncActiveSheet();
+  return sheets.map(function (sh) { return { name: sh.name === null ? AI_UNNAMED : sh.name, code: sh.code }; });
+}
+
+function aiSheetIndex(name) {
+  if (sheets.length === 1 && sheets[0].name === null) return name === AI_UNNAMED ? 0 : -1;
+  return sheets.findIndex(function (sh) { return sh.name === name; });
+}
+
+function commitAIStep(tag) {
+  clearTimeout(historyTimer);
+  historyTimer = null;
+  historyPending = false;
+  const snap = takeHistorySnapshot();
+  snap.ai = tag;
+  const top = historySteps[historyIndex];
+  if (top && top.ai === tag && historyIndex === historySteps.length - 1) {
+    historySteps[historyIndex] = snap;           // the same answer: still one step
+  } else {
+    historySteps.length = historyIndex + 1;
+    historySteps.push(snap);
+    if (historySteps.length > HISTORY_LIMIT) historySteps.shift();
+    historyIndex = historySteps.length - 1;
+  }
+  updateHistoryButtons();
+}
+
+function afterAIChange(index, tag) {
+  if (index === activeSheet) showSheet(activeSheet);  // the text field, line numbers, document view
+  else { renderTabs(); updateHiddenFields(); }
+  updateImageStatus();
+  scheduleAutosave();
+  commitAIStep(tag);
+  runLiveUpdate();
+}
+
+// Replaces the code of a sheet. Returns '' or an error text for the AI.
+function aiSetSheetCode(name, code, tag) {
+  flushHistory();
+  syncActiveSheet();
+  const index = aiSheetIndex(name);
+  if (index < 0) return 'There is no sheet "' + name + '".';
+  if (sheets[index].code === code) return '';
+  sheets[index].code = code;
+  afterAIChange(index, tag);
+  return '';
+}
+
+// Adds a sheet at the end (the sheet shown stays). '' or an error text.
+function aiAddSheet(name, code, tag) {
+  if (EDITOR_OPTIONS.fixedSheets) return 'New sheets are not possible here.';
+  if (typeof name !== 'string' || !SHEET_NAME_RE.test(name) || name.indexOf('::') >= 0) {
+    return 'The sheet name "' + name + '" is not valid: letters, digits and _, starting with a letter or _.';
+  }
+  flushHistory();
+  syncActiveSheet();
+  if (aiSheets().some(function (sh) { return sh.name === name; })) return 'A sheet "' + name + '" exists already.';
+  if (sheets.length === 1 && sheets[0].name === null) sheets[0].name = AI_UNNAMED;
+  sheets.push({ name: name, code: code });
+  afterAIChange(sheets.length - 1, tag);
+  return '';
+}
+
+// Shows a sheet and its line: the cursor in the editor, or (document
+// view) the formula of that line scrolled into view.
+function revealLine(name, line) {
+  const index = aiSheetIndex(name);
+  if (index < 0) return;
+  switchToSheet(index);
+  if (editorPanelIsOpen()) {
+    const lines = codeTextarea.value.split('\n');
+    let pos = 0;
+    for (let k = 0; k < Math.min(line - 1, lines.length); k++) pos += lines[k].length + 1;
+    codeTextarea.focus();
+    try { codeTextarea.setSelectionRange(pos, pos); } catch (e) { /* ignore */ }
+    return;
+  }
+  function scroll() {
+    const blocks = document.querySelectorAll('.output-container .formula-block[data-lines]');
+    for (let i = 0; i < blocks.length; i++) {
+      const span = blocks[i].getAttribute('data-lines').split('-').map(Number);
+      if (span[1] >= line) { blocks[i].scrollIntoView({ block: 'center' }); return; }
+    }
+  }
+  scroll();
+  document.addEventListener('engipad:result-applied', scroll, { once: true });
 }
 
 // What the shells (server_shell.js, web/web_shell.js) may use.
@@ -1556,9 +1892,28 @@ window.EngiPadEditor = {
   getSheets: getSheets,
   setWorkbook: setWorkbook,
   activeSheetName: activeSheetName,
+  // for the document view (static/docview.js)
+  resultCode: resultCode,
+  runLiveUpdate: runLiveUpdate,
+  undo: undoHistory,
+  redo: redoHistory,
+  editorPanelIsOpen: editorPanelIsOpen,
+  // for the AI assistant (static/ai_tools.js)
+  aiSheets: aiSheets,
+  aiSetSheetCode: aiSetSheetCode,
+  aiAddSheet: aiAddSheet,
+  revealLine: revealLine,
 };
 
+// the blocks of the first page, before MathJax typesets them, and the
+// text they were computed from (the page brought both)
+(function () {
+  const out = document.querySelector('.output-container');
+  if (out) rememberBlockSources(out);
+  rememberResultSource(codeTextarea);
+})();
 loadIcons();
+initEditorPanel();
 initDropdowns();
 initToolbarOverflow();
 initAutosave();

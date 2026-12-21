@@ -32,6 +32,45 @@ body {
   background: var(--bg-page);
 }
 
+/* --- Page frame (1.5.0): header | editor + result | footer ---
+   Header and footer span the whole width; the two columns between them
+   are plain areas without a header of their own: the editor box and the
+   result box are the white cards. */
+.app-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  background: var(--bg-header);
+  border-bottom: 1px solid var(--border);
+}
+
+.app-footer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 12px;
+  min-height: 44px;
+  background: var(--bg-header);
+  border-top: 1px solid var(--border);
+}
+
+/* Text editor folded away (static/editor.js, setEditorPanel): the result
+   takes the whole width (narrow windows: the whole height). */
+html[data-editor="closed"] .col-input {
+  display: none;
+}
+
+.app-status {
+  flex: 0 1 auto;
+  min-width: 0;
+  text-align: right;
+}
+
 .app {
   flex: 1 1 auto;
   display: flex;
@@ -43,29 +82,10 @@ body {
 .col {
   flex: 1 1 50%;
   min-width: 0;
+  min-height: 0;       /* the boxes scroll, the column never grows ... */
+  overflow: hidden;    /* ... nor spills under the footer */
   display: flex;
   flex-direction: column;
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-}
-
-.col-header {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
-  background: var(--bg-header);
-  border-bottom: 1px solid var(--border);
-}
-
-.col-title {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-secondary);
 }
 
 .toolbar {
@@ -105,6 +125,12 @@ body {
 .tool-btn svg {
   width: 27px;
   height: 27px;
+}
+
+/* Text editor panel button: smaller icon, same button size (touch). */
+.tool-btn-panel svg {
+  width: 19px;
+  height: 19px;
 }
 
 .tool-btn:hover {
@@ -160,8 +186,12 @@ body {
    When the input toolbar gets too narrow (e.g. a narrow Moodle column),
    the data-collapsible buttons move, from the right, into the panel of
    the last button ("More", menu icon), one below the other. */
-.col-header .toolbar {
+.app-header .toolbar-main {
   min-width: 0;        /* may be narrower than its buttons: JS measures */
+}
+
+.app-header .toolbar-end {
+  flex: 0 0 auto;
 }
 
 .toolbar-more[hidden] {
@@ -294,7 +324,6 @@ body {
   flex: 1;
   display: flex;
   min-height: 0;
-  padding: 12px;
 }
 
 /* The editor: line numbers + textarea in one frame (the frame used to be
@@ -440,15 +469,15 @@ textarea:focus {
   display: none;
 }
 
-/* --- Sheet bar (below the editor) --- */
+/* --- Sheet bar (footer, left) --- */
 
 .sheet-bar {
-  flex: 0 0 auto;
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px 10px;
-  min-height: 44px;
+  padding: 2px 0;
 }
 
 .sheet-tabs {
@@ -559,6 +588,14 @@ textarea:focus {
     gap: 8px;
   }
 
+  .app-header {
+    padding: 4px 8px;
+  }
+
+  .app-footer {
+    padding: 0 8px;
+  }
+
   .col {
     flex: 1 1 50%;
   }
@@ -577,7 +614,123 @@ textarea:focus {
   }
 }
 
+/* --- Document view (static/docview.js): text editor folded away, one
+   writes in the result. Formulas open as a text field on click or with the
+   arrow keys; comments and empty lines are two short strokes at the left
+   margin; a changed statement keeps its old formula, faded, until the new
+   result is there. */
+.output-container.dv-on .formula-block[data-lines],
+.output-container.dv-on .dv-mark,
+.output-container.dv-on .dv-pending,
+.output-container.dv-on .dv-start {
+  cursor: text;
+  border-radius: 6px;
+}
+
+.output-container.dv-on .formula-block[data-lines]:hover {
+  background: #fafaf8;
+}
+
+.output-container.dv-on .formula-block.dv-quiet,
+.dv-mark {
+  position: relative;
+}
+
+.dv-mark {
+  height: 14px;
+}
+
+.output-container.dv-on .formula-block.dv-quiet::before,
+.dv-mark::before {
+  content: "";
+  position: absolute;
+  left: -10px;
+  top: 50%;
+  width: 8px;
+  height: 6px;
+  margin-top: -3px;
+  border-top: 2px solid var(--border-strong);
+  border-bottom: 2px solid var(--border-strong);
+}
+
+.output-container.dv-on .formula-block.dv-quiet:hover::before,
+.dv-mark:hover::before {
+  border-color: var(--text-secondary);
+}
+
+.dv-hidden {
+  display: none !important;
+}
+
+.dv-stale {
+  opacity: 0.4;
+  transition: opacity 0.15s ease;
+}
+
+.dv-pending {
+  margin: 0.5em 0;
+  font-family: var(--font-mono);
+  white-space: pre-wrap;
+  color: var(--text-muted);
+}
+
+.dv-start {
+  padding: 6px 0;
+  color: var(--text-muted);
+}
+
+.dv-active {
+  margin: 0.35em 0;
+}
+
+.dv-field {
+  display: block;
+  width: 100%;
+  resize: none;
+  overflow: hidden;
+  border: 1px solid #2f6fde;
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-family: var(--font-mono);
+  font-size: inherit;
+  line-height: 1.7;
+  color: var(--text-primary);
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(47, 111, 222, 0.12);
+  white-space: pre;
+}
+
+.dv-field:focus {
+  outline: none;
+}
+
+/* Phones: the tools on the right get a row of their own below the input
+   tools (in one row they would cover the Calculate button). */
+@media (max-width: 600px) {
+  .app-header {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .app-header .toolbar-end {
+    flex: 1 0 100%;
+    justify-content: flex-end;
+  }
+}
+
 @media print {
+  .dv-extra {
+    display: none !important;
+  }
+
+  .dv-hidden {
+    display: block !important;
+  }
+
+  .dv-stale {
+    opacity: 1 !important;
+  }
+
   .picture-wrap {
     break-inside: avoid;
   }
@@ -609,18 +762,9 @@ textarea:focus {
     height: auto !important;
   }
 
-  .col-header .toolbar {
-    display: none !important;
-  }
-
-  /* The toolbar rule above only hid the buttons -- the header BAR
-     itself (.col-header: background + border-bottom, see the base
-     rule around line 54) stayed visible with just the "Result" title
-     in it, printing as an empty-looking frame/header line at the top
-     of the page. Hide the whole header for the result column instead
-     -- .col-input is already display:none above, so its header goes
-     with it; only .col-result's header was ever left showing. */
-  .col-result .col-header {
+  /* Header and footer (buttons, sheets, status) are not printed. */
+  .app-header,
+  .app-footer {
     display: none !important;
   }
 
@@ -753,13 +897,17 @@ textarea:focus {
 }
 
 /* Web version only (templates/web.html, static/web/web_shell.js): status
-   line above the result while Python loads, hidden once everything is there. */
+   in the footer (right) while Python loads, hidden once everything is there. */
 .web-status {
-  padding: 6px 16px;
+  display: inline-block;
+  padding: 4px 10px;
   font-size: 12px;
   color: var(--text-secondary);
-  background: var(--bg-header);
-  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 .web-status.is-hidden { display: none; }
 .web-status.is-error { color: #8a1c13; background: #fdecea; }
@@ -771,4 +919,489 @@ textarea:focus {
 .output-note {
   color: var(--text-secondary);
   font-style: italic;
+}
+
+/* --- AI assistant (since 2.0; templates/ai_assistant.html, static/ai_panel.js)
+   Only on pages that fill the AI blocks (not in the exam). Everything is
+   shown by the state on <html>, set before the page is drawn:
+     data-ai="on"             button in the header (default: off, hidden)
+     data-ai="none"           ?ai=0: not even the section in the settings
+     data-ai-panel="open"     the panel, a column right of the result
+   Narrow windows: the panel lies over the document instead of squeezing it. */
+.ai-only,
+.col-ai {
+  display: none;
+}
+
+html[data-ai="on"] .tool-btn.ai-only {
+  display: inline-flex;
+}
+
+html[data-ai="on"] .tool-divider.ai-only {
+  display: block;
+}
+
+html[data-ai="on"][data-ai-panel="open"] .col-ai {
+  display: flex;
+}
+
+.ai-settings {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+html[data-ai="none"] .ai-settings {
+  display: none;
+}
+
+.col-ai {
+  flex: 0 0 clamp(280px, 28%, 420px);
+}
+
+.ai-box {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+.ai-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ai-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.ai-close {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ai-close:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.ai-chat {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+  font-size: 14px;
+}
+
+.ai-hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.ai-input {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.ai-input textarea {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  color: var(--text-primary);
+  background: #ffffff;
+}
+
+.ai-send {
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-header);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ai-input textarea:disabled,
+.ai-send:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+@media (max-width: 760px) {
+  .app {
+    position: relative;
+  }
+
+  .col-ai {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: min(360px, calc(100% - 16px));
+    z-index: 15;
+    box-shadow: 0 8px 24px rgba(20, 20, 20, 0.16);
+    border-radius: var(--radius);
+  }
+}
+
+@media print {
+  .col-ai {
+    display: none !important;
+  }
+}
+
+/* AI assistant, step 2: connection form and chat (static/ai_panel.js). */
+.ai-head-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ai-text-btn {
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ai-text-btn:hover,
+.ai-text-btn[aria-expanded="true"] {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.ai-text-btn[hidden] {
+  display: none;
+}
+
+.ai-unavailable {
+  margin: 0;
+  padding: 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+}
+
+.ai-connection {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-header);
+  max-height: 60%;
+  overflow-y: auto;
+}
+
+.ai-connection[hidden] {
+  display: none;
+}
+
+.ai-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.ai-field-row {
+  display: flex;
+  gap: 6px;
+}
+
+.ai-field input,
+.ai-field select {
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: #ffffff;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.ai-field select {
+  font-family: var(--font-sans);
+}
+
+.ai-field-row input {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+.ai-small-btn {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ai-small-btn:hover {
+  background: var(--bg-hover);
+}
+
+.ai-small-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.ai-primary {
+  border-color: #2f6fdb;
+  background: #2f6fdb;
+  color: #ffffff;
+}
+
+.ai-primary:hover {
+  background: #275fc0;
+}
+
+.ai-form-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.ai-key-state,
+.ai-form-status,
+.ai-path {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.ai-key-state[hidden] {
+  display: none;
+}
+
+.ai-form-status.is-error {
+  color: #b42318;
+}
+
+.ai-path {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.ai-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.ai-check[hidden],
+.ai-note[hidden] {
+  display: none;
+}
+
+.ai-note {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.ai-profile-file {
+  justify-content: flex-start;
+}
+
+.ai-msg {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.ai-msg-user {
+  margin-left: 24px;
+  background: #eef3fc;
+}
+
+.ai-msg-assistant {
+  margin-right: 12px;
+  background: var(--bg-header);
+}
+
+.ai-msg-assistant.is-streaming::after {
+  content: "\2026";
+  color: var(--text-muted);
+}
+
+.ai-msg-error {
+  background: #fdecea;
+  color: #b42318;
+  font-size: 13px;
+}
+
+.ai-msg-note {
+  padding: 0 10px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.ai-send.is-stop {
+  border-color: #b42318;
+  color: #b42318;
+}
+
+/* AI assistant, step 3a: what the AI did in the workbook (below its answer). */
+.ai-msg-report {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin: -4px 12px 10px 0;
+  padding: 4px 10px;
+  border-left: 3px solid #e0b100;
+  background: #fffbe8;
+  white-space: normal;
+}
+
+.ai-report-item {
+  padding: 1px 0;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  text-align: left;
+}
+
+button.ai-report-item {
+  color: #2f5fb3;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: rgba(47, 95, 179, 0.35);
+}
+
+button.ai-report-item:hover {
+  text-decoration-color: currentColor;
+}
+
+/* AI assistant, step 3b: marks of a proposal (static/ai_marks.js). Screen
+   only -- never printed. */
+.formula-block.ai-changed {
+  background: #fff4c2;
+  box-shadow: -6px 0 0 #fff4c2, 6px 0 0 #fff4c2;
+  border-radius: 2px;
+}
+
+.ai-deleted {
+  margin: 2px 0;
+  padding: 2px 6px;
+  border-left: 3px solid #d0453a;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  text-decoration: line-through;
+  white-space: pre;
+  opacity: 0.8;
+}
+
+.line-numbers span.ai-changed {
+  color: #7a5b00;
+  background: #ffe48a;
+  font-weight: 600;
+}
+
+.line-numbers span.ai-deleted-before {
+  box-shadow: inset 0 2px 0 #d0453a;
+}
+
+.line-numbers span.ai-deleted-after {
+  box-shadow: inset 0 -2px 0 #d0453a;
+}
+
+.sheet-tab.has-ai-proposal > span:first-child::after {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: #e0b100;
+  vertical-align: middle;
+}
+
+.ai-proposal-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid #f0d98a;
+  border-radius: var(--radius);
+  background: #fffbe8;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.ai-proposal-bar[hidden] {
+  display: none;
+}
+
+@media print {
+  .ai-extra,
+  .ai-proposal-bar {
+    display: none !important;
+  }
+
+  .formula-block.ai-changed {
+    background: none !important;
+    box-shadow: none !important;
+  }
 }

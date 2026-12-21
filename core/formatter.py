@@ -633,8 +633,20 @@ def _merged_latex_item(items: list) -> dict:
     return merged
 
 
-def merge_latex_items(block_items):
-    merged = []
+class ResultBlock(list):
+    """The items of one result block (a list, as always) plus the lines of
+    the sheet it was computed from: lines = (first, last), counted from 1
+    like "Error in line n", or None for a block that comes from no line
+    (a timeout, a message of the workbook). The page shows them as
+    data-lines on the block (templates/base.html), so the document view
+    (static/docview.js) knows which lines a formula belongs to. Everything
+    else (LaTeX export, printing, the exam's PDF) sees a plain list."""
+    lines = None
+
+
+def merge_latex_items(block_items, lines=None):
+    merged = ResultBlock()
+    merged.lines = lines
     current = []
 
     for item in block_items:

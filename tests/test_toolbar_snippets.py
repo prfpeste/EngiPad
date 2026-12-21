@@ -79,6 +79,8 @@ def page():
         except Exception as exc:
             pytest.skip(f"Chromium not available: {exc}")
         page = browser.new_page(viewport={"width": 1900, "height": 900})
+        # since 1.5.0 the editor starts folded away; these tests type into it
+        page.add_init_script("try { localStorage.setItem('engipad_editor_panel', 'open'); } catch (e) {}")
         page.goto(f"http://127.0.0.1:{server.server_port}/", wait_until="domcontentloaded")
         page.wait_for_selector('button[data-icon="calc"] svg')
         yield page

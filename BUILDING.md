@@ -111,3 +111,30 @@ On Windows: `python tools\backup_packages.py run D:\engipad_packages_2026-12-16 
 **Checksums of a release.** `python3 tools/backup_packages.py sums EngiPad.AppImage EngiPad-Setup.exe dist_web.zip` writes `SHA256SUMS` next to the files; publish it with them. Users check their download with `sha256sum -c SHA256SUMS`.
 
 The saved versions are listed in `requirements-lock.txt`, `tools/web_packages.json` and `tools/build_tools.json`. After changing one of them, run the tests and make a new copy.
+
+## Tests and the AI test bench
+
+The tests and the AI test bench need a few more packages (`requirements-dev.txt`) and, for the browser tests, the Chromium browser of Playwright. On Debian and Ubuntu the system Python refuses `pip install` ("externally-managed-environment"); use a virtual environment in the project folder instead (`.venv/` is not part of the repository):
+
+```bash
+python3 -m venv .venv                  # Debian/Ubuntu: sudo apt install python3-venv first if needed
+source .venv/bin/activate              # Windows: .venv\Scripts\activate
+python -m pip install -r requirements.txt -r requirements-dev.txt
+python -m playwright install chromium  # about 150 MB, into the user folder
+```
+
+If Chromium then reports missing system libraries: `sudo .venv/bin/python -m playwright install-deps chromium`. In every new terminal activate the environment again (`source .venv/bin/activate`); `deactivate` leaves it.
+
+**Tests:** `python -m pytest` (main version), `python -m pytest exam/tests` (exam version). Without Playwright the browser tests are skipped.
+
+**AI test bench:** `tools/ai_benchmark.py` lets the AI assistant solve exercises in the real EngiPad and compares its results with the known solutions. It uses the connection set up in EngiPad (AI assistant → Connection); the costs go to that account.
+
+```bash
+python tools/ai_benchmark.py                              # all tasks
+python tools/ai_benchmark.py --only TD-2.4,WÜ-6.1         # some of them
+python tools/ai_benchmark.py --model model-a,model-b --runs 3
+python tools/ai_benchmark.py --reference my_reference.md  # another version of static/ai/reference.md
+python tools/ai_benchmark.py --headed                     # watch the browser
+```
+
+The tasks are in `tools/ai_benchmark/tasks.md` (not in the repository; the format is described in `tasks_example.md`, which can be run with `--tasks tools/ai_benchmark/tasks_example.md`). The results go to `ai_benchmark_results/<time>/`: `report.html`, `results.csv` and per task the AI's sheets and the chat. If the provider does not answer (429 limit per minute, 503 overloaded), the task starts again after a pause, three times at most; a task that is still not answered counts as "not reached", neither right nor wrong.

@@ -32,6 +32,10 @@ SHELL_LINES = [
     re.compile(r"<dt>Built with</dt>"),
     re.compile(r'<div class="web-status" id="web-status"'),
     re.compile(r'<button type="button" class="tool-btn" id="exit-btn"'),
+    # AI assistant: the local desktop relays (token of the process), web
+    # and server talk to the provider directly (step 6b)
+    re.compile(r'<aside class="col col-ai" id="ai-panel" aria-label="AI assistant" '
+               r'data-transport="(proxy|direct)" data-token="[^"]*">'),
     re.compile(r'\{% if local_mode %\}|\{% endif %\}'),
     re.compile(r'<script src="static/(server_shell|web/web_shell)\.js'),
     re.compile(r"^\s*$"),
@@ -101,7 +105,7 @@ class TestSamePageAsTheServer:
                            ('<textarea id="code-textarea"', "</form>")):
             assert _between(server, start, end) == _between(web, start, end)
 
-    def test_local_server_page_differs_only_by_the_quit_button(self):
+    def test_local_server_page_differs_only_by_quit_button_and_ai_relay(self):
         web = engipad_web.render_page(FORMS["simple"])
         rest = [line for line in _differences(_server_page(FORMS["simple"], local=True), web)
                 if not any(p.search(line[1:]) for p in SHELL_LINES)]

@@ -22,6 +22,12 @@ from core import request_options as options
 from core.engine import evaluate_code
 from core.workbook import Sheet, Workbook, evaluate_workbook
 
+# Since 1.5.0 EngiPad starts with the text editor folded away (document
+# view). These tests type into the editor: a browser that remembers nothing
+# yet gets "editor open" (a choice made in the test is kept).
+EDITOR_OPEN = ("try { if (localStorage.getItem('engipad_editor_panel') === null) "
+               "localStorage.setItem('engipad_editor_panel', 'open'); } catch (e) {}")
+
 ROOT = Path(__file__).resolve().parent.parent
 BASE = (ROOT / "templates" / "base.html").read_text(encoding="utf-8")
 
@@ -236,6 +242,7 @@ def browser():
 @pytest.fixture
 def page(browser, base_url):
     context_ = browser.new_context(viewport={"width": 1300, "height": 800})
+    context_.add_init_script(EDITOR_OPEN)
     page = context_.new_page()
     errors, requests = [], []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -306,6 +313,7 @@ def test_sheet_shown_event(page):
 def test_default_page_keeps_backup_and_sheet_management(browser, base_url):
     """The normal page sets no options: everything as before."""
     context_ = browser.new_context()
+    context_.add_init_script(EDITOR_OPEN)
     context_.add_init_script("localStorage.setItem('engipad_autosave_code', 'old = 1')")
     page = context_.new_page()
     page.goto(base_url)

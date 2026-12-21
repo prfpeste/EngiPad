@@ -41,3 +41,8 @@ venv/
 *.swp
 .DS_Store
 Thumbs.db
+
+# AI test bench (tools/ai_benchmark.py): the own exercises stay private,
+# the reports are results of a run
+/tools/ai_benchmark/tasks.md
+/ai_benchmark_results/

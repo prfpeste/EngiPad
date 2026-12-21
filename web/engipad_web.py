@@ -155,3 +155,28 @@ def export(form):
     if need:
         return {"need": need}
     return {"filename": filename, "data": data, "mimetype": mimetype}
+
+
+def ai_evaluate(form):
+    """The workbook as the AI assistant reads it (core/ai_view.py), for the
+    browser's direct connection to the provider (static/ai_client.js).
+    form: {"sheets": JSON text [{"name", "code"}], "shown", "only",
+    "precision", "timeout"}. -> {"text": ...} or {"need": [package groups]}.
+    The time limit is enforced from the outside as for calculate()."""
+    import json
+
+    from core import ai_view
+
+    package_guard.start_request()
+    try:
+        sheets = ai_view.check_sheets(json.loads(form.get("sheets") or "null"))
+    except ValueError as exc:
+        return {"text": str(exc)}
+    rel_tol = options.parse_precision_to_rel_tol(str(form.get("precision", "")))
+    text = ai_view.describe_workbook(sheets, rel_tol=rel_tol, shown=form.get("shown") or None,
+                                     only=form.get("only") or None)
+    need = package_guard.requested()
+    if need:
+        return {"need": need}
+    return {"text": text}
+

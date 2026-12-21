@@ -2,6 +2,7 @@
     server, the LaTeX export goes to /export/latex, and the local version
     has a Quit button. Shared page: templates/base.html. -#}
 {% extends "base.html" %}
+{% import "ai_assistant.html" as ai with context %}
 {% block form_attributes %}method="post" {% endblock %}
 {% block export_button %}          <button type="submit" form="calc-form" formaction="/export/latex" class="tool-btn" data-icon="export" title="LaTeX export (.tex, or .zip if it includes plots or images)"></button>
 {% endblock %}
@@ -10,4 +11,7 @@
           {% if local_mode %}
           <button type="button" class="tool-btn" id="exit-btn" data-icon="exit" data-token="{{ shutdown_token }}" title="Quit EngiPad (stops the local server)"></button>
           {% endif %}{% endblock %}
-{% block shell_scripts %}  <script src="{{ url_for('static', filename='server_shell.js') }}?v=1"></script>{% endblock %}
+{% block shell_scripts %}  <script src="{{ url_for('static', filename='server_shell.js') }}?v=2"></script>{% endblock %}
+{% block ai_settings %}{{ ai.settings() }}{% endblock %}
+{% block ai_panel_tool %}{{ ai.tool() }}{% endblock %}
+{% block side_panel_right %}{{ ai.panel() }}{% endblock %}

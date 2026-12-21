@@ -2,26 +2,28 @@
 
 ![EngiPad logo](static/favicon.png)
 
-Free, open-source calculation notebook for engineers: physical units, symbolic math, matrices and plots with instant LaTeX output. Several worksheets in one file, print or export to pdflatex-ready `.tex`. Runs locally on Windows and Linux, no cloud, no account, no internet connection needed.
+Free, open-source calculation notebook for engineers: physical units, symbolic math, matrices and plots with instant LaTeX output. Several worksheets in one file, print or export to pdflatex-ready `.tex`. Runs locally on Windows and Linux or in the browser, no cloud, no account, no internet connection needed. New in 2.0: write directly in the typeset document, and an optional AI assistant that writes and checks calculations with your own AI provider (off by default, the only function that uses the internet).
 
 - Calculate with physical units (`10'kg`, `5'W/(m*K)`, `2'bar | Pa`) and get dimension checks for free
 - Symbolic math: derivatives, integrals, equations, sums, products, limits; `simplify`, `expand`, `factor`; `assume(T > 0)` for positive variables
 - Your own functions (`f(x) = x^2 + 1`), comparisons and checks (`σ <= σ_zul | MPa` gives *180 MPa ≤ 235 MPa ⇒ true*), `if`, `min`, `max`, rounding
 - Vectors, matrices and plots; a matrix can be typed over several lines
 - **State diagrams:** `plot_xy` draws T-s, h-s, p-h and p-v diagrams with the saturation curve and calculated changes of state (CoolProp)
-- Results typeset with MathJax while you type (optional live update); MathJax and the fonts are part of the program, nothing is loaded from the internet
+- **Write in the document:** edit the typeset formulas directly, line by line (click or arrow keys); each changed line is calculated when you leave it. A plain text editor for the whole sheet is one click away
+- **AI assistant (optional, off by default):** ask in your own words; it writes the calculation into your workbook, calculates it with EngiPad and corrects its own errors. Its changes are marked and one *Undo* takes them back. Works with Google Gemini, Anthropic Claude, OpenAI, local models (Ollama, LM Studio) and other OpenAI-compatible providers, with your own key
+- Results typeset with MathJax while you type (optional live update; only changed formulas are typeset again); MathJax and the fonts are part of the program, nothing is loaded from the internet
 - **Worksheets:** several named sheets in one file that read each other's values (`Loads::F`)
 - **Undo/Redo:** buttons and `Ctrl+Z`/`Ctrl+Y` for the whole workbook (also sheet add/delete/rename), usable on tablets
 - **Pictures:** show a PNG sketch in the output with `picture("beam", width=400, align=center)`; it is stored inside the saved text file
 - Print or export the sheet(s) as a standalone `.tex` document (with plots and pictures)
 
-The interface consists of a text editor on the left and a LaTeX/plot output area on the right.
+The interface consists of a toolbar across the top, the typeset document in which you write, and the sheet tabs at the bottom. A plain text editor for the whole sheet can be opened on the left with one button, the AI assistant on the right.
 
 ## Try the web version
 
 No installation: **[open EngiPad in your browser](https://prfpeste.github.io/EngiPad/?example=example_hex)**
 
-Everything runs in the browser (Python compiled to WebAssembly with [Pyodide](https://pyodide.org)); nothing is sent to a server.
+Everything runs in the browser (Python compiled to WebAssembly with [Pyodide](https://pyodide.org)); nothing is sent to a server. The optional AI assistant, if you switch it on, sends your requests straight from the browser to the AI provider you set up, with your own key.
 
 - The first visit loads about 45 MB and takes 10–40 seconds, depending on the connection. After that the browser cache keeps the files and EngiPad is ready in about a second.
 - Plots and fluid properties (CoolProp) are loaded in the background a few seconds later.
@@ -30,50 +32,50 @@ Everything runs in the browser (Python compiled to WebAssembly with [Pyodide](ht
 
 ## Download
 
-[Download for Windows (.exe)](https://github.com/prfpeste/EngiPad/releases/download/v1.2.1/EngiPad-1.2.1-windows-x86_64.exe)
+[Download for Windows (.exe)](https://github.com/prfpeste/EngiPad/releases/download/v2.0.0/EngiPad-2.0.0-windows-x86_64.exe)
 
-[Download for Linux (.AppImage)](https://github.com/prfpeste/EngiPad/releases/download/v1.2.1/EngiPad-1.2.1-linux-x86_64.AppImage)
+[Download for Linux (.AppImage)](https://github.com/prfpeste/EngiPad/releases/download/v2.0.0/EngiPad-2.0.0-linux-x86_64.AppImage)
 
-The Windows file is an installer and needs no administrator rights. It is not code-signed, so Windows may show "unknown publisher". The Linux file has to be made executable first (`chmod +x EngiPad-1.2.1-linux-x86_64.AppImage`).
+The Windows file is an installer and needs no administrator rights. It is not code-signed, so Windows may show "unknown publisher". The Linux file has to be made executable first (`chmod +x EngiPad-2.0.0-linux-x86_64.AppImage`).
 
-To check a download, compare it with [SHA256SUMS](https://github.com/prfpeste/EngiPad/releases/download/v1.2.1/SHA256SUMS): `sha256sum -c SHA256SUMS --ignore-missing` on Linux, `Get-FileHash` in the Windows PowerShell.
+To check a download, compare it with [SHA256SUMS](https://github.com/prfpeste/EngiPad/releases/download/v2.0.0/SHA256SUMS): `sha256sum -c SHA256SUMS --ignore-missing` on Linux, `Get-FileHash` in the Windows PowerShell.
 
 ## Screenshots
 
+### Thermodynamics – refrigeration cycle, written by the AI assistant
+One sentence in the chat: the assistant writes the cycle with fluid properties from CoolProp, cooling capacity and COP and the p-h diagram, calculates it and reports what it did; its lines are marked until you accept them
+
+![The AI assistant wrote a refrigeration cycle with R134a and its p-h diagram](images/SC6.png)
+
 ### Heat transfer – heat exchanger
-Fluid properties from CoolProp, solve, a sketch in the output
+Text editor next to the typeset result: fluid properties from CoolProp, solve, a sketch in the output
 
-![Heat exchanger calculation with CoolProp fluid properties](images/SC1.png)
-
-### Thermodynamics – refrigeration cycle
-Fluid properties from CoolProp, heating capacity and COP, p-h diagram with the saturation curve and the calculated changes of state
-
-![Refrigeration cycle with R134a and its p-h diagram](images/SC6.png)
+![Heat exchanger calculation with CoolProp fluid properties, text editor and result side by side](images/SC1.png)
 
 ### Fluid mechanics – laminar pipe flow
-Definite integral with units, own function, laminar check, plot
+Writing in the document: the clicked line opens as a text field. Definite integral with units, own function, laminar check, plot
 
-![Laminar pipe flow with integration and velocity profile plot](images/SC2.png)
+![Laminar pipe flow, one line open for editing in the document](images/SC2.png)
 
 ### Mechanics – simply supported beam
-Two worksheets (inputs and results), unit conversion, stress check and utilisation
+Two worksheets (inputs and results) with a sketch, unit conversion, stress check and utilisation
 
 ![Beam inputs with sketch on the first worksheet](images/SC3a.png)
 ![Beam results with bending stress check on the second worksheet](images/SC3b.png)
 
 ### Mechanics – angular momentum
-Matrix and vector with units
+Matrix and vector with units, text editor and result
 
 ![Inertia tensor times angular velocity with units](images/SC4.png)
 
 ### Control engineering – step response
-Derivative, overshoot check, numerical integration, plot
+Derivative, overshoot check, numerical integration, plot; a line open for editing in the document
 
 ![PT1 and PT2 step response with overshoot check and plot](images/SC5.png)
 
 ## User guide
 
-The complete guide (input syntax, units, worksheets, settings, printing and export) is in **[USER_GUIDE.md](USER_GUIDE.md)**. Fluid properties have their own guide: **[COOLPROP_GUIDE.md](COOLPROP_GUIDE.md)**.
+The complete guide (input syntax, units, worksheets, settings, printing and export, the AI assistant) is in **[USER_GUIDE.md](USER_GUIDE.md)**. Fluid properties have their own guide: **[COOLPROP_GUIDE.md](COOLPROP_GUIDE.md)**.
 
 ## Features
 
@@ -92,14 +94,16 @@ The complete guide (input syntax, units, worksheets, settings, printing and expo
 - `nsolve` with units: the start value carries the unit of the unknown (`nsolve(Eq(...), U, 0.5'V)`)
 - Plotting functions with `plot(f, x, xmin, xmax)` and points with `plot_xy(x, y, …)`: measured values or state diagrams, with units on the axes, logarithmic axes and, with a fluid, the saturation curve and the real isobars, isentropes and isenthalps
 - **Pictures:** `picture("name", width=300, align=left)` shows a PNG (button *Insert image*). The pictures are stored in the saved text file (Base64 blocks at its end), appear in the printout and in the LaTeX export; at most 10 pictures, total size limited by a setting (1–3 MB)
-- **Worksheets:** `##Name` sheets in one text file, tabs below the editor (add, rename by double-click, delete), read-only cross-sheet references `Sheet::var`
+- **Worksheets:** `##Name` sheets in one text file, tabs at the bottom of the window (add, rename by double-click, delete), read-only cross-sheet references `Sheet::var`
 - Line numbers in the editor; built-in help that works without an internet connection
-- **Live update** on Enter (optional) and **Ctrl+Enter** to calculate
+- **Document view:** with the text editor folded away, a click or the arrow keys open a statement as a text field in the typeset output; a matrix opens as a whole, comments and empty lines are marked at the margin; leaving a changed line calculates in the background (the old formula stays, faded, until the result is there)
+- **Live update** on Enter and when lines are deleted, cut or pasted (optional), and **Ctrl+Enter** to calculate
 - Text lines (`"bold"`, `'plain'`, spaces preserved) and `#` comments
 - Greek variables and accent notation (`Q__dot`, `Q__bar`, `Q__hat`, `Q__tilde`)
 - Settings: rounding precision, font size, unit size, sheet-prefix size, print/export all sheets, timeout, image limit, live update
 - Print layout with sheet name in the page header; export to `pdflatex`-compilable `.tex` (or `.zip` with plots and pictures), one sheet or all sheets
 - Configurable computation timeout protects against very expensive input
+- **AI assistant:** one connection profile (format OpenAI-compatible or Anthropic, address, key, model); on the desktop the key stays in a file in the user folder and the requests go through the local EngiPad process, in the web version and on a server they go straight from the browser to the provider; the assistant only works through three tools (read the workbook, replace lines, add a sheet), all changes of one answer are one undo step; a language reference (`static/ai/reference.md`) teaches it EngiPad. Off by default; the exam version contains no AI code at all
 
 ## Security
 
@@ -112,6 +116,8 @@ The output is HTML-escaped: text from the input (comments, error messages) is sh
 Pictures are accepted as **PNG only** and are checked by their bytes (signature, header, end marker) with hard limits for size and pixel count before anything decodes them, so a small file that would expand to gigabytes is refused. Picture names are restricted to letters, digits and underscore, pictures are never read from a file path on the server, and the browser shows them only as `<img>` (no SVG, no scripts). The LaTeX export checks everything again on the server.
 
 Each computation additionally runs in a separate process with a hard timeout (`core/safe_runner.py`, default 10 s) so a single expensive or hanging input can't tie up the server.
+
+The AI assistant is off by default and sends nothing while it is off. Its key never goes into an EngiPad file, an export or the page; on the desktop it is kept in the user's configuration folder and never sent back to the browser, in the web version it stays in the browser (this tab only unless the user chooses to remember it). The assistant can change the workbook only through its tools, its answers are shown as text, never as HTML, and its changes are marked until accepted.
 
 The bundled `run.py` binds to `127.0.0.1` by default — if you expose this on a network beyond localhost, review `app.py`/`run.py` first. Behind a reverse proxy, allow request bodies of about 8 MB (e.g. nginx `client_max_body_size 8m;`), otherwise the LaTeX export of a sheet with several pictures is refused by the proxy.
 

@@ -24,6 +24,12 @@ PAGES = ["user_guide.html", "coolprop_guide.html"]
 sys.path.insert(0, str(ROOT / "tools"))
 import build_help  # noqa: E402
 
+# Since 1.5.0 EngiPad starts with the text editor folded away (document
+# view). These tests type into the editor: a browser that remembers nothing
+# yet gets "editor open" (a choice made in the test is kept).
+EDITOR_OPEN = ("try { if (localStorage.getItem('engipad_editor_panel') === null) "
+               "localStorage.setItem('engipad_editor_panel', 'open'); } catch (e) {}")
+
 # Everything the browser LOADS by itself: <link href>, src=, url(...).
 _LOAD_RE = re.compile(r"""<link[^>]+href\s*=\s*["']([^"']+)|src\s*=\s*["']([^"']+)|url\(\s*["']?([^"')]+)""", re.I)
 
@@ -132,6 +138,7 @@ def test_button_opens_the_guide_in_a_new_tab():
             except Exception as exc:
                 pytest.skip(f"Chromium not available: {exc}")
             context = browser.new_context()
+            context.add_init_script(EDITOR_OPEN)
             context.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base)
                           else (external.append(route.request.url), route.abort()))
             page = context.new_page()

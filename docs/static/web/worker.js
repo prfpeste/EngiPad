@@ -25,12 +25,13 @@
 // Messages in:  {cmd: "init", base, snapshot, skipSnapshotFor}
 //               (snapshot false or skipSnapshotFor == the build's date:
 //               normal start)
-//               {cmd: "calc" | "export" | "timeoutPage", id, form}
+//               {cmd: "calc" | "export" | "aiEvaluate" | "timeoutPage", id, form}
 // Messages out: {type: "status", state: "ready" | "complete", start}
 //               {type: "started", id, timeout}      calculation begins (timer on)
 //               {type: "loading", id, group}        loads a group first (timer off)
 //               {type: "page", id, html}
 //               {type: "file", id, filename, data, mimetype}
+//               {type: "text", id, text}            the workbook for the AI assistant
 //               {type: "failed", id, text}          message for the user
 //               {type: "fatal", text, phase, built} Python could not start
 //                                                    (phase "snapshot": restoring
@@ -207,7 +208,8 @@ async function handle(req) {
     }
     post({ type: "started", id: req.id, timeout: web.timeout_seconds(form) });
     for (let attempt = 0; attempt < 5; attempt++) {
-      const r = toJs(req.cmd === "export" ? web.export(form) : web.calculate(form));
+      const r = toJs(req.cmd === "export" ? web.export(form)
+        : req.cmd === "aiEvaluate" ? web.ai_evaluate(form) : web.calculate(form));
       if (r.need) {
         for (const group of r.need) {
           post({ type: "loading", id: req.id, group: group });
@@ -217,6 +219,7 @@ async function handle(req) {
         continue;
       }
       if (r.html !== undefined) post({ type: "page", id: req.id, html: r.html });
+      else if (r.text !== undefined) post({ type: "text", id: req.id, text: r.text });
       else if (r.error !== undefined) post({ type: "failed", id: req.id, text: r.error });
       else post({ type: "file", id: req.id, filename: r.filename, data: r.data, mimetype: r.mimetype },
                 [r.data.buffer]);

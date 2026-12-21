@@ -13,6 +13,18 @@
 (function () {
   'use strict';
 
+  // A page that came from "Calculate" is the answer to a form POST. Reloading
+  // it (F5, Ctrl+Shift+R) would send that old form again -- with the text of
+  // THEN, although everything since (live update, document view, AI) changed
+  // the text without a new page. Turned into an ordinary page here, a reload
+  // asks for "/" afresh and the automatic backup brings the text of NOW
+  // (static/editor.js, restoreAutosave). Found by the user, 21.12.2026.
+  try {
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState(window.history.state, '', window.location.href);
+    }
+  } catch (e) { /* the page still works, a reload may send the form again */ }
+
   window.EngiPadShell = {
     calculate: function (form, signal) {
       return fetch('/', {

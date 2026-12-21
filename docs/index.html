@@ -51,18 +51,17 @@
 
   <link rel="stylesheet" href="static/vendor/fonts/fonts.css">
 
-  <link rel="stylesheet" href="static/main.css?v=14">
+  <link rel="stylesheet" href="static/main.css?v=21">
 </head>
 <body>
   
-  <div class="app">
+  <!-- ===================== HEADER ===================== -->
+  <header class="app-header">
+    <div class="toolbar toolbar-main">
+          <button type="button" class="tool-btn tool-btn-panel" id="panel-toggle-btn" data-icon="panel_left" title="Hide the text editor" aria-expanded="true"></button><script>try { if (localStorage.getItem('engipad_editor_panel') !== 'open') document.documentElement.setAttribute('data-editor', 'closed'); } catch (e) { document.documentElement.setAttribute('data-editor', 'closed'); }</script>
 
-    <!-- ===================== INPUT ===================== -->
-    <section class="col col-input">
-      <header class="col-header">
-        <span class="col-title">Input</span>
+          <span class="tool-divider"></span>
 
-        <div class="toolbar">
           <input type="file" id="file-input" accept=".txt,.calc,.dat,.cfg,*/*" style="display:none" />
 
           <button type="button" class="tool-btn" id="new-calc-btn" data-icon="new_file" title="New calculation (empty sheet)"></button>
@@ -304,6 +303,15 @@
                   <input type="checkbox" id="live-update-toggle" data-default="1" style="width: 16px; height: 16px;">
                 </span>
               </label>
+              <div class="ai-settings" id="ai-settings">
+                <p class="panel-title ai-settings-title">AI assistant</p>
+                <label class="setting-row" for="ai-enable-toggle" title="Off: no AI button, no AI panel, nothing is sent anywhere.">
+                  <span>Enable AI assistant</span>
+                  <span class="setting-control">
+                    <input type="checkbox" id="ai-enable-toggle" style="width: 16px; height: 16px;">
+                  </span>
+                </label>
+              </div>
             </div>
           </div>
 
@@ -311,9 +319,36 @@
             <button type="button" class="tool-btn" data-icon="menu" title="More" data-trigger></button>
             <div class="dropdown-panel toolbar-more-panel" data-panel></div>
           </div>
-        </div>
-      </header>
+    </div>
 
+    <div class="toolbar toolbar-end">
+          <a class="tool-btn" id="help-btn" data-icon="help" title="Help: user guide (opens in a new tab)" href="static/help/user_guide.html" target="_blank" rel="noopener"></a>
+          <button type="button" class="tool-btn" data-icon="print" title="Print / save as PDF" onclick="window.print();"></button>
+          <button type="button" class="tool-btn" id="export-btn" data-icon="export" title="LaTeX export (.tex, or .zip if it includes plots or images)"></button>
+
+          <div class="dropdown" data-dropdown>
+            <button type="button" class="tool-btn" data-icon="info" title="Info" data-trigger></button>
+            <div class="dropdown-panel" data-panel>
+              <p class="panel-title">EngiPad</p>
+              <dl class="info-list">
+                <dt>Version</dt><dd>2.0.0</dd>
+                <dt>Author</dt><dd>Prof. Dr. Peter Stein</dd>
+                <dt>Built with</dt><dd>Python (Pyodide), SymPy</dd>
+                <dt>Coding</dt><dd>Claude (Anthropic)</dd>
+              </dl>
+            </div>
+          </div>
+
+          <span class="tool-divider ai-only"></span>
+          <button type="button" class="tool-btn tool-btn-panel ai-only" id="ai-toggle-btn" data-icon="panel_right" title="Show the AI assistant" aria-expanded="false" aria-controls="ai-panel"></button>
+          <script>(function (h) { var ai = 'off', open = false; try { if (/[?&]ai=0(&|$)/.test(location.search)) ai = 'none'; else if (localStorage.getItem('engipad_ai_enabled') === '1') { ai = 'on'; open = localStorage.getItem('engipad_ai_panel') === 'open'; } } catch (e) { /* storage blocked: off */ } h.setAttribute('data-ai', ai); if (open) h.setAttribute('data-ai-panel', 'open'); })(document.documentElement);</script>
+    </div>
+  </header>
+
+  <div class="app">
+
+    <!-- ===================== INPUT ===================== -->
+    <section class="col col-input">
       <form id="calc-form" class="editor-wrap" style="font-size: 14px; --editor-line-height: 1.8;">
         <!-- The textarea shows ONE sheet (static/editor.js); the whole
              workbook (all sheets as one text) travels in the hidden field. -->
@@ -330,39 +365,10 @@
         <input type="hidden" name="image_names" id="image-names-field" value="">
         <input type="hidden" name="images" id="export-images-field" value="">
       </form>
-
-      <div class="sheet-bar" id="sheet-bar">
-        <button type="button" class="tool-btn" id="new-sheet-btn" data-icon="new_sheet" title="New sheet"></button>
-        <div class="sheet-tabs" id="sheet-tabs"></div>
-      </div>
     </section>
 
     <!-- ===================== RESULT ===================== -->
     <section class="col col-result">
-      <header class="col-header">
-        <span class="col-title">Result</span>
-
-        <div class="toolbar">
-          <a class="tool-btn" id="help-btn" data-icon="help" title="Help: user guide (opens in a new tab)" href="static/help/user_guide.html" target="_blank" rel="noopener"></a>
-          <button type="button" class="tool-btn" data-icon="print" title="Print / save as PDF" onclick="window.print();"></button>
-          <button type="button" class="tool-btn" id="export-btn" data-icon="export" title="LaTeX export (.tex, or .zip if it includes plots or images)"></button>
-
-          <div class="dropdown" data-dropdown>
-            <button type="button" class="tool-btn" data-icon="info" title="Info" data-trigger></button>
-            <div class="dropdown-panel" data-panel>
-              <p class="panel-title">EngiPad</p>
-              <dl class="info-list">
-                <dt>Version</dt><dd>1.2.1</dd>
-                <dt>Author</dt><dd>Prof. Dr. Peter Stein</dd>
-                <dt>Built with</dt><dd>Python (Pyodide), SymPy</dd>
-                <dt>Coding</dt><dd>Claude (Anthropic)</dd>
-              </dl>
-            </div>
-          </div>
-
-        </div>
-      </header>
-      <div class="web-status" id="web-status" role="status" aria-live="polite">Loading Python ...</div>
 
       <div class="output-wrap">
         <!-- print-frame: on screen invisible wrapper (display: contents);
@@ -385,12 +391,80 @@
         </div>
       </div>
     </section>
-
+    <!-- ===================== AI ASSISTANT ===================== -->
+    <aside class="col col-ai" id="ai-panel" aria-label="AI assistant" data-transport="direct" data-token="">
+      <div class="ai-box">
+        <div class="ai-head">
+          <span class="ai-title">AI assistant</span>
+          <span class="ai-head-tools">
+            <button type="button" class="ai-text-btn" id="ai-connection-btn" aria-expanded="false" aria-controls="ai-connection">Connection</button>
+            <button type="button" class="ai-text-btn" id="ai-clear-btn" title="Clear the conversation">Clear</button>
+            <button type="button" class="ai-close" id="ai-close-btn" title="Hide the AI assistant" aria-label="Hide the AI assistant">&times;</button>
+          </span>
+        </div>
+        <p class="ai-unavailable" id="ai-unavailable" hidden>The AI assistant does not work in this browser.</p>
+        <form class="ai-connection" id="ai-connection" hidden autocomplete="off">
+          <label class="ai-field"><span>Format</span>
+            <select id="ai-format"><option value="openai">OpenAI-compatible</option><option value="anthropic">Anthropic</option></select>
+          </label>
+          <label class="ai-field"><span>Address</span>
+            <input type="url" id="ai-base-url" spellcheck="false" placeholder="https://.../v1/">
+          </label>
+          <label class="ai-field"><span>Key</span>
+            <input type="password" id="ai-key" spellcheck="false" autocomplete="new-password" placeholder="API key (empty for a local model)">
+          </label>
+          <p class="ai-key-state" id="ai-key-state" hidden><span id="ai-key-text"></span> <button type="button" class="ai-text-btn" id="ai-remove-key-btn">Remove key</button></p>
+          <label class="ai-check" id="ai-remember-row" hidden><input type="checkbox" id="ai-remember"> <span>Remember the key in this browser</span></label>
+          <p class="ai-note" id="ai-remember-note" hidden>Without this the key is forgotten when the tab is closed. A remembered key could be read by other pages from the same address (for example all projects under the same github.io name).</p>
+          <label class="ai-field"><span>Model</span>
+            <span class="ai-field-row">
+              <input type="text" id="ai-model" list="ai-model-list" spellcheck="false" placeholder="model name">
+              <button type="button" class="ai-small-btn" id="ai-models-btn">Load models</button>
+            </span>
+          </label>
+          <datalist id="ai-model-list"></datalist>
+          <div class="ai-form-buttons">
+            <button type="button" class="ai-small-btn" id="ai-test-btn">Test connection</button>
+            <button type="submit" class="ai-small-btn ai-primary" id="ai-save-btn">Save</button>
+          </div>
+          <div class="ai-form-buttons ai-profile-file">
+            <button type="button" class="ai-text-btn" id="ai-profile-open-btn" title="Fill the form from a profile file (without key)">Open profile ...</button>
+            <button type="button" class="ai-text-btn" id="ai-profile-save-btn" title="Save format, address and model as a file (never the key)">Save profile ...</button>
+            <input type="file" id="ai-profile-file" accept=".json,application/json" hidden>
+          </div>
+          <p class="ai-form-status" id="ai-connection-status" role="status" aria-live="polite"></p>
+          <p class="ai-path" id="ai-path"></p>
+        </form>
+        <div class="ai-chat" id="ai-chat" role="log" aria-live="polite">
+          <p class="ai-hint" id="ai-hint">Not connected yet.</p>
+        </div>
+        <div class="ai-input">
+          <textarea id="ai-input" rows="3" placeholder="Ask the AI assistant ..." aria-label="Message to the AI assistant" disabled></textarea>
+          <button type="button" class="ai-send" id="ai-send-btn" disabled>Send</button>
+        </div>
+      </div>
+    </aside>
+    <script src="static/ai_client.js?v=4"></script>
+    <script src="static/ai_marks.js?v=1"></script>
+    <script src="static/ai_tools.js?v=3"></script>
+    <script src="static/ai_panel.js?v=5"></script>
   </div>
+
+  <!-- ===================== FOOTER ===================== -->
+  <footer class="app-footer">
+    <div class="sheet-bar" id="sheet-bar">
+        <button type="button" class="tool-btn" id="new-sheet-btn" data-icon="new_sheet" title="New sheet"></button>
+      <div class="sheet-tabs" id="sheet-tabs"></div>
+    </div>
+    <div class="app-status">
+      <div class="web-status" id="web-status" role="status" aria-live="polite">Loading Python ...</div>
+    </div>
+  </footer>
 
   <script>window.ENGIPAD_IMAGES = {"defaultAlignment": "center", "defaultDisplayWidth": 500, "hardTotalBytes": 3145728, "maxImages": 10, "maxPixelHeight": 4000, "maxPixelWidth": 1200, "maxPixels": 3000000, "nameMaxLength": 40, "perImageDivisor": 5};</script>
   <script src="static/pictures.js?v=1"></script>
-  <script src="static/web/web_shell.js?v=4"></script>
-  <script src="static/editor.js?v=11"></script>
+  <script src="static/web/web_shell.js?v=5"></script>
+  <script src="static/editor.js?v=20"></script>
+  <script src="static/docview.js?v=1"></script>
 </body>
 </html>

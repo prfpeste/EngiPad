@@ -20,6 +20,12 @@ from werkzeug.serving import make_server  # noqa: E402
 from app import create_app  # noqa: E402
 from tests.test_editor_browser import tiny_png  # noqa: E402
 
+# Since 1.5.0 EngiPad starts with the text editor folded away (document
+# view). These tests type into the editor: a browser that remembers nothing
+# yet gets "editor open" (a choice made in the test is kept).
+EDITOR_OPEN = ("try { if (localStorage.getItem('engipad_editor_panel') === null) "
+               "localStorage.setItem('engipad_editor_panel', 'open'); } catch (e) {}")
+
 
 def _serve(app):
     server = make_server("127.0.0.1", 0, app, threaded=True)
@@ -53,6 +59,7 @@ def browser():
 
 def _open(browser, url, live):
     context = browser.new_context(viewport={"width": 1300, "height": 800}, accept_downloads=True)
+    context.add_init_script(EDITOR_OPEN)
     page = context.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -93,6 +100,30 @@ class TestCalculation:
         with page.expect_navigation(wait_until="domcontentloaded"):
             page.click('button[data-icon="calc"]')
         page.wait_for_function("document.querySelector('.output-container').textContent.includes('1024')")
+
+    def test_reload_after_calculate_brings_the_text_of_now(self, page):
+        # found by the user: a reload sent the FIRST Calculate form again
+        page.fill("#code-textarea", "old = 1")
+        with page.expect_navigation(wait_until="domcontentloaded"):
+            page.click('button[data-icon="calc"]')
+        page.wait_for_selector(".output-container .formula-block")
+        page.fill("#code-textarea", "new = 2")                         # later work without a new page
+        page.keyboard.press("Enter")
+        page.wait_for_function("document.querySelector('.output-container').textContent.includes('2')")
+        page.wait_for_timeout(1200)                                      # the automatic backup
+        requests = []
+        page.on("request", lambda r: requests.append(r.method) if r.url.endswith("/") else None)
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_selector('button[data-icon="calc"] svg')
+        assert requests[0] == "GET"                                      # not the old form again
+        assert page.input_value("#code-textarea") == "new = 2\n"
+
+    def test_calculate_still_reloads_with_its_own_text(self, page):
+        page.fill("#code-textarea", "c = 3")
+        with page.expect_navigation(wait_until="domcontentloaded"):
+            page.click('button[data-icon="calc"]')
+        assert page.input_value("#code-textarea") == "c = 3"
+        page.wait_for_function("document.querySelector('.output-container').textContent.includes('3')")
 
     def test_icons_come_from_the_relative_path(self, page):
         assert page.evaluate("document.querySelectorAll('[data-icon] svg').length") > 10
