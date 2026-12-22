@@ -32,13 +32,13 @@ Everything runs in the browser (Python compiled to WebAssembly with [Pyodide](ht
 
 ## Download
 
-[Download for Windows (.exe)](https://github.com/prfpeste/EngiPad/releases/download/v2.0.0/EngiPad-2.0.0-windows-x86_64.exe)
+[Download for Windows (.exe)](https://github.com/prfpeste/EngiPad/releases/download/v2.0.1/EngiPad-2.0.1-windows-x86_64.exe)
 
-[Download for Linux (.AppImage)](https://github.com/prfpeste/EngiPad/releases/download/v2.0.0/EngiPad-2.0.0-linux-x86_64.AppImage)
+[Download for Linux (.AppImage)](https://github.com/prfpeste/EngiPad/releases/download/v2.0.1/EngiPad-2.0.1-linux-x86_64.AppImage)
 
-The Windows file is an installer and needs no administrator rights. It is not code-signed, so Windows may show "unknown publisher". The Linux file has to be made executable first (`chmod +x EngiPad-2.0.0-linux-x86_64.AppImage`).
+The Windows file is an installer and needs no administrator rights. It is not code-signed, so Windows may show "unknown publisher". The Linux file has to be made executable first (`chmod +x EngiPad-2.0.1-linux-x86_64.AppImage`).
 
-To check a download, compare it with [SHA256SUMS](https://github.com/prfpeste/EngiPad/releases/download/v2.0.0/SHA256SUMS): `sha256sum -c SHA256SUMS --ignore-missing` on Linux, `Get-FileHash` in the Windows PowerShell.
+To check a download, compare it with [SHA256SUMS](https://github.com/prfpeste/EngiPad/releases/download/v2.0.1/SHA256SUMS): `sha256sum -c SHA256SUMS --ignore-missing` on Linux, `Get-FileHash` in the Windows PowerShell.
 
 ## Screenshots
 

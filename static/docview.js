@@ -21,7 +21,9 @@
 (function () {
   const E = window.EngiPadEditor;
   const ta = document.getElementById('code-textarea');
-  if (!E || !ta || !document.getElementById('panel-toggle-btn')) return;   // e.g. the exam
+  // a page without the panel button only has the text editor, unless it
+  // says that there is only the document (option documentOnly, the exam)
+  if (!E || !ta || !(E.documentOnly || document.getElementById('panel-toggle-btn'))) return;
 
   const box = function () { return document.querySelector('.output-container'); };
 
@@ -29,6 +31,7 @@
   const hiddenGone = [];   // formulas of deleted lines: hidden until the result is there
   let act = null;          // the open statement {start, end}, also while units are unknown
   let opened = '';         // its text when it was opened
+  let base = '';           // its text in the last calculation (opened, or what was typed until then)
   let reopenLine = null;   // open this line once the result belongs to the text again
 
   const wrap = document.createElement('div');
@@ -57,11 +60,11 @@
 
   // --- the result belongs to the text? Then lines <-> formulas from it.
   // The open statement may have been typed in since the calculation: it
-  // counts with the text it had when it was opened.
+  // counts with the text that was calculated.
   function textAsCalculated() {
     if (!act) return ta.value;
     const ls = lines();
-    ls.splice(act.start, act.end - act.start, ...opened.split('\n'));
+    ls.splice(act.start, act.end - act.start, ...base.split('\n'));
     return ls.join('\n');
   }
   function buildUnits() {
@@ -85,7 +88,7 @@
     if (act) {                               // the open one: its text now
       const k = list.findIndex(function (u) { return u.start === act.start; });
       const now = field.value.split('\n').length;
-      const delta = now - opened.split('\n').length;
+      const delta = now - base.split('\n').length;
       if (k >= 0) {
         list[k].end = list[k].start + now;
         for (let j = k + 1; j < list.length; j++) { list[j].start += delta; list[j].end += delta; }
@@ -102,6 +105,7 @@
   let asked = null;
   function calc() {
     asked = ta.value;
+    base = field.value;            // only counts while a statement is open
     E.runLiveUpdate();
   }
 
@@ -134,7 +138,7 @@
     if (!on()) { if (wrap.parentNode) wrap.remove(); return; }
 
     if (ta.value === '' && !act) {          // nothing written yet
-      out.appendChild(extra('dv-start', null, 'Click here to start writing.'));
+      out.appendChild(extra('dv-start', null, E.startText));
       return;
     }
     if (!units) return;                     // waiting for the result
@@ -178,7 +182,7 @@
     const u = units[i];
     reopenLine = null;                         // opened by hand: nothing left to reopen
     act = { start: u.start, end: u.end };
-    opened = field.value = textOf(u);
+    opened = base = field.value = textOf(u);
     size();
     decorate();
     field.focus();
@@ -320,8 +324,17 @@
   function undoRedo(undo) {
     const line = act ? act.start : null;
     leave(true);
+    const before = ta.value;
     if (undo) E.undo(); else E.redo();
-    if (line !== null) reopenLine = line;
+    if (line === null) return;
+    // nothing to undo or redo: the field stays open at once, no new result
+    // will come for it (the line stayed invisible, 22.12.2026)
+    if (ta.value === before && units) {
+      open(unitAt(line), 'end');
+    } else {
+      reopenLine = line;
+      decorate();
+    }
   }
 
   // --- the editor tells: another text (sheet, undo, open), a new result, panel
@@ -344,9 +357,16 @@
         open(unitAt(line), 'end');
         return;
       }
-    } else if (!act && asked !== ta.value) {
-      units = null;
+    } else if (textAsCalculated() !== asked) {
+      // another text than the last one sent (undo, a sheet, Calculate): the
+      // lines are not known until its own result is there
+      units = act ? units : null;
       calc();
+    } else {
+      // calculated for this very text, only it came back differently: the
+      // lines are as good as they get -- never keep the old ones, their
+      // formulas are gone (lines shown twice, clicks without effect)
+      units = buildUnits();
     }
     decorate();
     if (act && document.activeElement !== field) {       // the whole box was replaced
@@ -403,8 +423,13 @@
     const unit = target.dvUnit || units.find(function (u) { return u.block === target; });
     leave(true);
     const i = units.indexOf(unit);
-    if (i >= 0) open(i, 'end');
-    else decorate();
+    if (i >= 0) { open(i, 'end'); return; }
+    // a formula the lines do not know: must not happen, but a visible line
+    // always opens -- as soon as a new result has sorted it out
+    reopenLine = target.dataset.lines ? Number(target.dataset.lines.split('-')[0]) - 1 : null;
+    units = null;
+    calc();
+    decorate();
   });
 
   // --- inserting (symbol, function, picture): into the open field; with
@@ -427,7 +452,11 @@
     writeThrough('insertText');
   }
 
-  window.EngiPadDocView = { insert: insert, isOpen: function () { return !!act; } };
+  window.EngiPadDocView = {
+    insert: insert,
+    isOpen: function () { return !!act; },
+    close: function () { leave(); },         // like a click next to the document
+  };
 
   // the first page: the result and the text belong together if the page brought both
   if (on()) {

@@ -6,6 +6,11 @@ Reads USER_GUIDE.md and COOLPROP_GUIDE.md and writes
 
     static/help/user_guide.html
     static/help/coolprop_guide.html
+    exam/static/help/user_guide.html    the user guide of the exam version
+
+The page of the exam has no word about the AI assistant (the exam has
+none) and starts with what is different there (exam_guide()); it is only
+written where the folder exam/ exists.
 
 The pages are plain static HTML: they load nothing from the internet
 (fonts from static/vendor, no scripts), so the Help button works in the
@@ -188,6 +193,45 @@ def build(docs_folder):
     return pages
 
 
+EXAM_OUT_DIR = os.path.join(PROJECT, "exam", "static", "help")
+EXAM_NOTE = """> **In der Prüfung ist einiges anders als in dieser Anleitung:** Links steht die Aufgabe, rechts schreiben Sie den Lösungsweg direkt im Dokument. Es gibt keinen Texteditor, kein Öffnen und Speichern von Dateien, keine Bilder, keinen Druck und keinen Export. Gespeichert wird von selbst.
+"""
+
+
+def exam_guide(markdown_text):
+    """The user guide for the exam: without the AI assistant, with a note
+    on what is different. Raises ValueError if the guide mentions the
+    assistant in a place this function does not know."""
+    heading = re.search(r"^## (\d+)\. AI assistant\n", markdown_text, re.M)
+    if heading:
+        number = int(heading.group(1))
+        end = re.search(r"^## ", markdown_text[heading.end():], re.M)
+        rest = markdown_text[heading.end() + end.start():] if end else ""
+        markdown_text = markdown_text[:heading.start()] + rest
+        # contents and table rows about it
+        markdown_text = "".join(line for line in markdown_text.splitlines(keepends=True)
+                                if not re.match(r"(\d+\. \[|\| (Enable )?)AI assistant", line))
+        # the chapters after it move up by one
+        for later in range(number + 1, number + 20):
+            markdown_text = re.sub(rf"^(## |){later}\. (?=\[|[A-Z])",
+                                   rf"\g<1>{later - 1}. ", markdown_text, flags=re.M)
+            markdown_text = markdown_text.replace(f"(#{later}-", f"(#{later - 1}-")
+            markdown_text = markdown_text.replace(f"[Section {later}]", f"[Section {later - 1}]")
+    # half sentences and sentences about it
+    markdown_text = re.sub(r"; when the AI assistant is [^.\n]*\.", ".", markdown_text)
+    markdown_text = re.sub(r" The only exception is the optional AI assistant.*?\)\)\.", "", markdown_text)
+    left = re.search(r"^.*\bAI\b.*$", markdown_text, re.M)
+    if left:
+        raise ValueError(f"exam help: the guide still mentions the AI assistant: {left.group(0)[:120]}")
+    return re.sub(r"^(# .+\n)", lambda m: m.group(1) + "\n" + EXAM_NOTE, markdown_text, count=1, flags=re.M)
+
+
+def build_exam(docs_folder):
+    """{page file name: HTML} for the exam version."""
+    with open(os.path.join(docs_folder, "USER_GUIDE.md"), encoding="utf-8") as fh:
+        return {"user_guide.html": render_page(exam_guide(fh.read()), "USER_GUIDE.md")}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--docs", help="folder with USER_GUIDE.md and COOLPROP_GUIDE.md")
@@ -201,24 +245,25 @@ def main(argv=None):
               "(project folder, folder above it, or --docs)", file=sys.stderr)
         return 2
 
-    pages = build(folder)
+    pages = {os.path.join(OUT_DIR, name): content for name, content in build(folder).items()}
+    if os.path.isdir(os.path.join(PROJECT, "exam")):
+        pages.update({os.path.join(EXAM_OUT_DIR, name): content for name, content in build_exam(folder).items()})
     if args.check:
         stale = []
-        for name, content in pages.items():
-            path = os.path.join(OUT_DIR, name)
+        for path, content in pages.items():
             if not os.path.isfile(path) or open(path, encoding="utf-8").read() != content:
-                stale.append(name)
+                stale.append(os.path.relpath(path, PROJECT))
         if stale:
             print("out of date: " + ", ".join(stale) + " -- run tools/build_help.py", file=sys.stderr)
             return 1
-        print("static/help is up to date")
+        print("the help pages are up to date")
         return 0
 
-    os.makedirs(OUT_DIR, exist_ok=True)
-    for name, content in pages.items():
-        with open(os.path.join(OUT_DIR, name), "w", encoding="utf-8", newline="\n") as fh:
+    for path, content in pages.items():
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(content)
-        print(f"written static/help/{name} ({len(content) / 1000:.0f} kB)")
+        print(f"written {os.path.relpath(path, PROJECT)} ({len(content) / 1000:.0f} kB)")
     return 0
 
 

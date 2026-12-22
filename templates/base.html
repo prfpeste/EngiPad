@@ -388,7 +388,7 @@
             <div class="dropdown-panel" data-panel>
               <p class="panel-title">EngiPad</p>
               <dl class="info-list">
-                <dt>Version</dt><dd>2.0.0</dd>
+                <dt>Version</dt><dd>2.0.1</dd>
                 <dt>Author</dt><dd>Prof. Dr. Peter Stein</dd>
                 <dt>Built with</dt><dd>{% block built_with %}{% endblock %}</dd>
                 <dt>Coding</dt><dd>Claude (Anthropic)</dd>
@@ -401,7 +401,7 @@
   </header>
 
   <div class="app">
-
+{% block side_panel_left %}{% endblock %}
     <!-- ===================== INPUT ===================== -->
     <section class="col col-input">
       <form {% block form_attributes %}{% endblock %}id="calc-form" class="editor-wrap" style="font-size: {{ font_size_px }}px; --editor-line-height: {{ editor_line_height }};">
@@ -411,7 +411,8 @@
           <!-- Line numbers of the sheet shown (static/editor.js,
                updateLineNumbers); counted like "Error in line n". -->
           <div class="line-numbers" id="line-numbers" aria-hidden="true"></div>
-          <textarea id="code-textarea" spellcheck="false" data-active="{{ active_sheet }}">{{ code }}</textarea>
+          <textarea id="code-textarea" spellcheck="false" data-active="{{ active_sheet }}">
+{{ code }}</textarea>{# the parser drops the first line break: without this one a first empty line got lost #}
         </div>
         <input type="hidden" name="code" id="workbook-field" value="">
         <input type="hidden" name="active_sheet" id="active-sheet-field" value="{{ active_sheet }}">
@@ -466,7 +467,7 @@
   <script>window.ENGIPAD_IMAGES = {{ image_config | tojson }};</script>
   <script src="{{ url_for('static', filename='pictures.js') }}?v=1"></script>
 {% block shell_scripts %}{% endblock %}
-  <script src="{{ url_for('static', filename='editor.js') }}?v=20"></script>
-  <script src="{{ url_for('static', filename='docview.js') }}?v=1"></script>{% block body_end %}{% endblock %}
+  <script src="{{ url_for('static', filename='editor.js') }}?v=22"></script>
+  <script src="{{ url_for('static', filename='docview.js') }}?v=3"></script>{% block body_end %}{% endblock %}
 </body>
 </html>

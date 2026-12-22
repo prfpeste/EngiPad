@@ -74,7 +74,7 @@ class TestTemplate:
         assert round(int(normal) * 0.7) == int(small)
 
     def test_version(self):
-        assert "<dt>Version</dt><dd>2.0.0</dd>" in BASE
+        assert "<dt>Version</dt><dd>2.0.1</dd>" in BASE
 
     def test_web_status_is_in_the_footer(self):
         from web import engipad_web

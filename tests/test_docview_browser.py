@@ -326,3 +326,49 @@ class TestWithTheEditor:
         page.emulate_media(media="print")
         assert not page.is_visible(".dv-field")
         assert page.is_visible(block(page, 5))
+
+
+# Found by the user on 22.12.2026 (exam, last solution sheet): a line typed
+# there stood twice, formula and grey source, and the formula did not open.
+class TestLinesAreNeverLost:
+    @pytest.mark.parametrize("book", ["##S1\nx = 1\n##S2\ny = 2", "y = 2"])
+    def test_typing_at_the_end_of_the_last_sheet(self, make_page, book):
+        page = make_page(code=book)
+        if "##" in book:
+            page.click("#sheet-tabs >> text=S2")
+            wait_calculated(page, "y")
+        page.click(block(page, 1))
+        page.keyboard.press("End")
+        page.keyboard.press("Enter")                       # the sheet ends with an empty line
+        page.keyboard.type("z = 3")
+        page.keyboard.press("Enter")
+        wait_calculated(page, "z")
+        page.wait_for_timeout(300)
+        assert page.locator(".dv-pending").count() == 0    # nothing twice
+        assert page.locator(".output-container > .formula-block[data-lines]").count() >= 2
+        page.click(block(page, 1))
+        assert field(page) == "y = 2"
+        page.click(block(page, 2))
+        assert field(page) == "z = 3"
+
+    def test_an_empty_first_line(self, make_page):
+        page = make_page(code="\nx = 1\ny = 2")            # Calculate: the server's page
+        assert text(page) == "\nx = 1\ny = 2"
+        page.click(block(page, 3))
+        assert field(page) == "y = 2"
+        page.keyboard.press("End")
+        page.keyboard.type("5")
+        page.keyboard.press("Escape")
+        wait_calculated(page, "25")
+        assert page.locator(".dv-pending").count() == 0
+        page.click(block(page, 2))
+        assert field(page) == "x = 1"
+
+    def test_redo_with_nothing_to_redo_keeps_the_field(self, make_page):
+        page = make_page()
+        page.click(block(page, 5))
+        page.keyboard.press("Control+y")
+        assert field(page) == "c = a*b"
+        assert page.evaluate("document.activeElement.className") == "dv-field"
+        page.keyboard.press("Escape")
+        assert page.is_visible(block(page, 5))             # not hidden for good

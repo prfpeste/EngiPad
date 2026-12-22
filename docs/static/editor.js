@@ -7,8 +7,11 @@ const fileInput = document.getElementById('file-input');
 //   fixedSheets: true   sheets cannot be added, renamed or deleted
 //   localBackup: false  no automatic backup in the browser and no restore
 //                       from it, no ?example= (the shell keeps the state)
+//   documentOnly: true  no text editor: one always writes in the document
+//                       (static/docview.js), nothing can bring the editor in
+//   startText: '...'    what an empty document shows
 const EDITOR_OPTIONS = Object.assign(
-  { fixedSheets: false, localBackup: true },
+  { fixedSheets: false, localBackup: true, documentOnly: false, startText: 'Click here to start writing.' },
   window.ENGIPAD_EDITOR_OPTIONS || {}
 );
 
@@ -305,8 +308,8 @@ function saveFile() {
 // width (narrow windows: the whole height). The choice is remembered in
 // the browser; without a remembered choice the editor is folded away
 // (since 1.5.0 one writes in the document, static/docview.js). A page
-// without the button (the exam) always shows the editor, whatever was
-// remembered on the same address. Inserting a snippet or a picture with
+// without the button always shows the editor, whatever was remembered on
+// the same address -- or never (option documentOnly). Inserting a snippet or a picture with
 // the editor folded away opens it first. Everything else (calculate,
 // undo, sheets, save) works on the text as always.
 const EDITOR_PANEL_KEY = 'engipad_editor_panel';
@@ -317,7 +320,8 @@ function editorPanelIsOpen() {
 }
 
 function setEditorPanel(open, remember) {
-  if (!panelButton) open = true;
+  if (EDITOR_OPTIONS.documentOnly) open = false;
+  else if (!panelButton) open = true;
   if (open) document.documentElement.removeAttribute('data-editor');
   else document.documentElement.setAttribute('data-editor', 'closed');
   if (panelButton) {
@@ -660,11 +664,17 @@ function rememberBlockSources(box) {
 // The text the result shown was computed from: the page that brought it
 // carries the workbook and its active sheet (textarea). The document view
 // only matches lines to formulas when this is the text of the editor.
+// sent: the text as this page sent it. An empty last line of the LAST sheet
+// is then the line break at the very end, which parseWorkbookText() takes
+// for the end of the file: one more keeps it. (Without that the result of a
+// sheet ending with an empty line never belonged to its text: every line
+// was shown twice and the formulas could not be clicked, 22.12.2026.)
 let resultSource = null;
 
-function rememberResultSource(area) {
+function rememberResultSource(area, sent) {
   if (!area) { resultSource = null; return; }
-  const book = parseWorkbookText(area.value);
+  const named = parseWorkbookText(area.value)[0].name !== null;
+  const book = parseWorkbookText(sent && named ? area.value + '\n' : area.value);
   const name = area.getAttribute('data-active') || '';
   const sheet = book.find(function (sh) { return (sh.name || '') === name; }) || book[0];
   resultSource = { name: sheet.name || '', code: sheet.code };
@@ -746,7 +756,7 @@ function applyResultPage(html) {
 
   // since 1.5.0 the result box itself scrolls (before: its frame)
   const scrollTop = current.scrollTop;
-  rememberResultSource(doc.getElementById('code-textarea'));
+  rememberResultSource(doc.getElementById('code-textarea'), true);
 
   let added = replaceChangedBlocks(current, fresh);
   if (added === null) {
@@ -1898,6 +1908,8 @@ window.EngiPadEditor = {
   undo: undoHistory,
   redo: redoHistory,
   editorPanelIsOpen: editorPanelIsOpen,
+  documentOnly: EDITOR_OPTIONS.documentOnly,
+  startText: EDITOR_OPTIONS.startText,
   // for the AI assistant (static/ai_tools.js)
   aiSheets: aiSheets,
   aiSetSheetCode: aiSetSheetCode,
